@@ -1,6 +1,6 @@
 # eider-sql
 
-Checked SQL for [Eider](https://github.com/klxdev/eider-lang) on [eider-postgres](https://github.com/klxdev/eider-postgres) (package `sql`). sqlc-style: queries live in `.sql` files, are checked against the schema the migrations build, **with no database**, and become typed Eider functions. No ORM.
+Checked SQL for [Eider](https://github.com/eider-lang/eider-lang) on [eider-postgres](https://github.com/eider-lang/eider-postgres) (package `sql`). sqlc-style: queries live in `.sql` files, are checked against the schema the migrations build, **with no database**, and become typed Eider functions. No ORM.
 
 ```sql
 -- queries/users.sql
