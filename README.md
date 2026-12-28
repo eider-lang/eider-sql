@@ -34,8 +34,8 @@ The generated code uses eider-postgres, so add that to your own package. Add eid
 or the checks at compile time:
 
 ```sh
-eider add postgres --git https://github.com/klxdev/eider-postgres.git --version 0.11.0
-eider add sql --git https://github.com/klxdev/eider-sql.git --version 0.11.0
+eider add postgres --git https://github.com/eider-lang/eider-postgres.git --version 0.11.1
+eider add sql --git https://github.com/eider-lang/eider-sql.git --version 0.11.1
 ```
 
 Each is granted `clock`, `fs`, `io` and `net`.
