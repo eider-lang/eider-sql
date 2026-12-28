@@ -6,6 +6,9 @@ proposal, so that what the package promises is what it does. Where a part needs 
 exist, it says `needs: <feature>` with the precise description, and the package delivers the part the language allows.
 Everything marked "built" is tested (scripts/test.sh).
 
+Since Eider 0.9 a module can be generated while a program is compiled, so `sql.compiletime`'s `typed_module` makes the typed
+query functions with no generated file (CHANGELOG, 0.9.0). What is said below about item generation is older than that.
+
 ## What the language has today (Eider 0.7.3)
 
 | Feature | State | Consequence for eider-sql |

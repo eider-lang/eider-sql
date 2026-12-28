@@ -1,6 +1,59 @@
 # eider-sql
 
-Checked SQL for [Eider](https://github.com/eider-lang/eider-lang) on [eider-postgres](https://github.com/eider-lang/eider-postgres) (package `sql`). sqlc-style: queries live in `.sql` files, are checked against the schema the migrations build, **with no database**, and become typed Eider functions. No ORM.
+**Write plain SQL, have it checked against your schema without a database, and call it as typed [Eider](https://github.com/eider-lang/eider-lang) functions.**
+
+[Guide](docs/sql.md) · [What the checker reads](docs/checker.md) · [Design](docs/design.md) · [eider-postgres](https://github.com/eider-lang/eider-postgres) (the client it uses)
+
+> [!WARNING]
+> **Alpha.** The API and the generated code change with Eider's minor versions. It is for PostgreSQL only, and the checker does not
+> know subqueries, CTEs, `UNION` or window functions yet: it reports them as `unsupported`, and you write those queries by hand with
+> `postgres.typed`.
+
+- **Mistakes found before you run.** A wrong table, column or type is an error with its file, line and column, often with a suggestion.
+- **No database needed to check.** The schema is read from your migrations, so checking works on a laptop and in CI.
+- **Typed results.** Each query becomes a function with typed parameters and a record for its rows. A column that can be `NULL` is an
+  `Option`.
+- **No guesses.** What the checker can't analyze is refused, not assumed. Its types agree with PostgreSQL's own on
+  [a corpus of 165 queries](docs/checker.md#against-the-server).
+- **Migrations included.** They run forward only, one at a time across replicas, and an edited or missing migration is refused.
+- **SQL built at run time, safely.** The builder binds every value as a parameter, and checks and quotes every name.
+
+There is no ORM: you write SQL, and the generated code is ordinary Eider that you can read.
+
+## Get started
+
+Build the `eider-sql` program and put it on your `PATH`:
+
+```sh
+git clone https://github.com/eider-lang/eider-sql.git && cd eider-sql
+eider fetch
+eider build bin/main.ei -o eider-sql
+```
+
+The generated code uses eider-postgres, so add that to your own package. Add eider-sql too if you use its modules, such as the builder
+or the checks at compile time:
+
+```sh
+eider add postgres --git https://github.com/klxdev/eider-postgres.git --version 0.11.0
+eider add sql --git https://github.com/klxdev/eider-sql.git --version 0.11.0
+```
+
+Each is granted `clock`, `fs`, `io` and `net`.
+
+## Examples
+
+### From SQL to a typed function
+
+A package `myapp` has a migration and a query file:
+
+```sql
+-- migrations/001_users.sql
+CREATE TABLE users (
+    id    bigint PRIMARY KEY,
+    email text NOT NULL,
+    name  text
+);
+```
 
 ```sql
 -- queries/users.sql
@@ -8,37 +61,107 @@ Checked SQL for [Eider](https://github.com/eider-lang/eider-lang) on [eider-post
 SELECT id, email, name FROM users WHERE id = :id;
 ```
 
-```sh
-eider-sql check          # migrations + queries, no database; fails with file:line:col
-eider-sql gen            # writes gen/users.ei: GetUserRow, GET_USER_SQL, get_user(inout c, id: i64, dl)
-eider-sql migrate --url postgres://...   # forward-only, advisory lock, checksums; --dry-run
-eider-sql status  --url postgres://...
+`eider-sql gen` checks the query and writes `gen/users.ei`, which you commit. The program calls it:
+
+```rust
+import postgres
+import postgres.client
+import std.time
+import myapp.gen.users
+
+fn main() uses net, io, clock, fs {
+    let dl = time.after_ms(5000)
+    let cfg = postgres.parse_url("postgres://eider:secret@127.0.0.1/eiderdb").unwrap()
+    let mut c = client.connect(cfg, dl).unwrap()
+    match users.get_user(inout c, 42, dl) {
+        Ok(u) => print("{u.id} {u.email}")       // id: i64, email: String, name: Option[String]
+        Err(e) => print(postgres.error_text(e))
+    }
+    c.close()
+}
 ```
 
-```eider
-import myapp.gen.users          // generated, committed, compiled like any module
-let u = users.get_user(inout c, 42, dl)?      // GetUserRow { id: i64, email: String, name: Option[String] }
+With a typing mistake in the query, `eider-sql check` fails:
+
+```text
+queries/users.sql:3:12: column "emial" does not exist; did you mean "email"? (in GetUser)
 ```
 
-What is in it (docs/design.md says what the language allows today and what is left for it):
+### Without a generated file
 
-- **A checker with no database** (`sql.lex`, `sql.ddl`, `sql.parse`, `sql.check`): reads the DDL of the migrations (CREATE/ALTER/DROP TABLE, indexes, enums) and checks SELECT, INSERT, UPDATE and DELETE (joins, aliases, `RETURNING`, `ON CONFLICT`, aggregates, `CASE`, casts, `= ANY($1)`, about 100 functions): tables, columns, operand types, and it infers the type of every parameter and the name, type and nullability of every result column. Anything it cannot analyze is `unsupported: <what>`, never a guess. Checked against PostgreSQL's own Describe on a corpus of 165 queries: 276 of 276 result columns and 91 of 91 parameter types agree (docs/checker.md).
-- **Compile-time checking** (`sql.compiletime`): `const OK: i32 = comptime sqlc.check_all(List[embed("migrations/001.sql")], List[embed("queries/users.sql")])` runs the checker while the program is compiled and fails the build with the problems.
-- **At compile time**, with Eider 0.9: `import users = comptime sqlc.typed_module(migrations, queries)` (`sql.compiletime`) makes the same typed module while the program is compiled, with no generated file to commit. See the doc comment of `typed_module` for the imports the file needs.
-- **`eider-sql gen`** writes the typed module (records for rows, a function per query with typed parameters, `Option[T]` for nullable ones), the way sqlc does; `check` also says when a generated module is stale.
-- **Migrations** (`sql.migrate`, `sql.migration`): forward-only, from a directory or embedded strings, ordered by version, recorded in `eider_migrations` with a checksum, run under `pg_advisory_lock` (replicas starting together take turns), each in its own transaction with its history row, edited or missing or out-of-order migrations refused before anything runs, `plan` (dry run) and `status`.
-- **Transactions and N+1** (`sql.tx`, `sql.load`): `tx.run`, isolation levels, `tx.retry` on serialization failures and deadlocks, the pool; `load_many` runs one `= ANY($1)` query for a list of keys, in chunks.
-- **A typed builder for dynamic SQL** (`sql.build`): select/where/order/limit/offset, batch insert, update, delete; every value a bound parameter, every identifier validated and quoted, sort columns from an allowed list, optionally checked against the schema.
+The compiler can run the checker and make the same module. A query that doesn't fit the schema then fails the build. This program
+prints the SQL and needs no database:
 
-Limits: PostgreSQL only; the subset in docs/checker.md (no CTEs, subqueries, set operations or window functions yet: they are `unsupported`, so write those queries with `postgres.typed` by hand); `gen` refuses column types `postgres.typed` cannot decode (interval, inet, time, ...: cast to text); the checker trusts literals (`'x'` into an integer column is not rejected); nullability of expressions is inferred conservatively. Compile-time embedding exists but item generation does not, so typed functions come from `gen`, not from `embed` alone.
-## Using it
+```rust
+import postgres
+import postgres.client
+import postgres.typed
+import std.serialization
+import std.time
+import sql.compiletime as sqlc
+import users = comptime sqlc.typed_module(
+    List[embed("migrations/001_users.sql")],
+    List[embed("queries/users.sql")])
 
-`eider.toml` needs eider-postgres (`[deps.postgres]`, `git = "https://github.com/klxdev/eider-postgres.git"`; it brings eider-tls, and crypto, which is the toolchain's own package from Eider 0.7.6 on) and, for the program, eider-command. The generated modules need `postgres`, `postgres.client`, `postgres.typed` and `std.serialization`.
+fn main() uses io {
+    print(users.GET_USER_SQL)    // SELECT id, email, name FROM users WHERE id = $1
+}
+```
+
+### A query built at run time
+
+```rust
+import postgres
+import sql.build
+
+fn main() uses io {
+    let columns = build.names(List["id", "email"])
+    let q = build.select(String.from("users"), columns.copy())
+        .where_eq(String.from("name"), postgres.Text(String.from("x' OR '1'='1")))
+        .order_by_allowed(String.from("email"), build.Desc, columns)
+        .limit(10)
+        .build()
+    match q {
+        Ok(b) => print("{b.sql}\n{b.params}")
+        Err(e) => print(e.msg)
+    }
+}
+```
+
+```text
+SELECT "id", "email" FROM "users" WHERE "name" = $1 ORDER BY "email" DESC LIMIT $2
+[Text("x' OR '1'='1"), Int(10)]
+```
+
+## The program
+
+| Command | What it does |
+|---|---|
+| `eider-sql check` | Checks migrations and queries, and says when a generated module is out of date. No database. |
+| `eider-sql gen` | Writes the typed modules. |
+| `eider-sql schema` | Prints the schema the migrations build. |
+| `eider-sql migrate --url postgres://...` | Applies the pending migrations. `--dry-run` only says what it would apply. |
+| `eider-sql status --url postgres://...` | Lists migrations as applied, pending or changed. |
+
+The library also has [transactions with retries](docs/sql.md#transactions-load_many-builder) (`sql.tx`) and loading for many keys in one
+query (`sql.load`). The [guide](docs/sql.md) covers query files and [everything that is in it](docs/sql.md#what-is-in-it).
+
+## Limits
+
+- PostgreSQL only, and [a subset of its SQL](docs/checker.md#what-it-refuses-as-unsupported).
+- `gen` refuses column types that `postgres.typed` can't decode (`interval`, `inet`, `time` and others). Cast them to text.
+- The checker trusts literals: `'x'` into an integer column is not rejected.
+- Whether an expression can be `NULL` is inferred conservatively.
 
 ## Development
 
-`sh scripts/test.sh` (an installed Eider 0.7.6 or later is enough; `EIDER_TOOLCHAIN=...` names an eider-lang checkout for unreleased work, which `ASAN=1` also needs). The checker, parser, generator, builder and compile-time tests need nothing else; the server tests (the corpus against Describe, generated code, migrations and runners racing on the lock) start PostgreSQL in podman (`scripts/pg-up.sh`, port 55440, skipped with a message without podman). `sh scripts/regen-out.sh` rewrites the expected outputs; `sh scripts/version.sh` checks the version files.
+```sh
+sh scripts/build.sh     # fetch the dependencies, check every module
+sh scripts/test.sh      # the tests; those with a server need podman, and are skipped without it
+```
 
-## Licence
+[docs/development.md](docs/development.md) has the details.
+
+## License
 
 Copyright 2026 klxdev. Licensed under the [Apache License, Version 2.0](LICENSE).
