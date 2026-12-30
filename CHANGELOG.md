@@ -3,7 +3,7 @@
 eider-sql's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
-## Unreleased
+## 0.12.0
 
 - For Eider 0.12: `project` goes with the typed errors of its standard library.
 
