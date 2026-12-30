@@ -35,7 +35,7 @@ pub fn read_text(path: String) -> Result[String, String] uses fs {
         Err(e) => {
             let mut m = path.copy()
             m.push_str(": ")
-            m.append(e)
+            m.append(e.message)
             Err(m)
         }
     }
@@ -55,7 +55,7 @@ fn sql_files(dir: String) -> Result[List[String], String] uses fs {
         Err(e) => {
             let mut m = dir.copy()
             m.push_str(": ")
-            m.append(e)
+            m.append(e.message)
             return Err(m)
         }
     }
@@ -253,13 +253,13 @@ pub fn gen_all(migrations: String, queries: String, out: String, check_only: boo
                 match fs.mkdir_all(out.bytes()) {
                     Ok(b) => {}
                     Err(e) => {
-                        problems.push(msg2(out.copy(), msg2(s(": "), e)))
+                        problems.push(msg2(out.copy(), msg2(s(": "), e.message)))
                         continue
                     }
                 }
                 match fs.write(target.bytes(), text.bytes()) {
                     Ok(b) => { report.push(msg2(target, s(": written"))) }
-                    Err(e) => { problems.push(msg2(target, msg2(s(": "), e))) }
+                    Err(e) => { problems.push(msg2(target, msg2(s(": "), e.message))) }
                 }
             }
         }

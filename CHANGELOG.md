@@ -3,6 +3,10 @@
 eider-sql's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
+## Unreleased
+
+- For Eider 0.12: `project` goes with the typed errors of its standard library.
+
 ## 0.11.1
 
 - **New address: `https://github.com/eider-lang/eider-sql.git`** (it was under `klxdev`; eider-lang#314). A package is known by its address, so change
