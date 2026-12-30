@@ -35,6 +35,52 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+certs=
+if [ "$TLS" = 1 ]; then
+  tlsdir=${EIDER_TLS:-$here/../eider-tls}
+  pki=$here/target/pg/pki
+  rm -rf "$pki"
+  if ! sh "$tlsdir/tests/pki.sh" "$pki" >/dev/null 2>&1; then
+    echo "pg-up: cannot make the test certificates ($tlsdir/tests/pki.sh needs openssl)" >&2
+    exit 3
+  fi
+  certs=$(cd "$pki" && pwd -P)
+fi
+
+# the test roles, and who may log in how
+roles() {
+  cat <<'EOF'
+CREATE ROLE scram_user LOGIN PASSWORD 'scram_pw';
+SET password_encryption = 'md5';
+CREATE ROLE md5_user LOGIN PASSWORD 'md5_pw';
+RESET password_encryption;
+CREATE ROLE pw_user LOGIN PASSWORD 'clear_pw';
+CREATE ROLE trust_user LOGIN;
+EOF
+}
+hba() { printf "local all all trust\nhost all md5_user all md5\nhost all pw_user all password\nhost all trust_user all trust\nhost all all all scram-sha-256\n"; }
+
+# A PostgreSQL that is installed here (initdb on the PATH) is used before a container: no network and no podman needed.
+# It is whatever version that is, with its data in target/pg/$NAME.
+if command -v initdb >/dev/null 2>&1; then
+  D=$here/target/pg/$NAME
+  sh "$here/scripts/pg-down.sh"
+  mkdir -p "$here/target/pg" && echo eider_pw > "$here/target/pg/pw" && LC_ALL=C.UTF-8 initdb -D "$D" -U eider --pwfile="$here/target/pg/pw" --auth=trust -E UTF8 -N > "$D.log" 2>&1 || { echo "pg-up: initdb failed ($D.log)" >&2; exit 1; }
+  {
+    echo "listen_addresses = '127.0.0.1'"; echo "port = $PORT"; echo "unix_socket_directories = ''"
+    echo "fsync = off"; echo "synchronous_commit = off"; echo "full_page_writes = off"; echo "max_connections = 200"
+    if [ -n "$certs" ]; then
+      cp "$certs/ec.pem" "$D/server.crt" && cp "$certs/ec.key" "$D/server.key" && chmod 600 "$D/server.key"
+      echo "ssl = on"
+    fi
+  } >> "$D/postgresql.conf"
+  pg_ctl -D "$D" -l "$D.log" -w -t 60 start >/dev/null || { echo "pg-up: the server did not start" >&2; tail -20 "$D.log" >&2; exit 1; }
+  Q() { psql -q -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$PORT" -U eider "$@" >/dev/null; }
+  Q -d postgres -c 'CREATE DATABASE eiderdb' && roles | Q -d eiderdb || { echo "pg-up: cannot create the roles" >&2; exit 1; }
+  hba > "$D/pg_hba.conf"; pg_ctl -D "$D" reload >/dev/null || exit 1
+  echo "pg-up: the installed $(postgres --version) on 127.0.0.1:$PORT (tls=$TLS)"
+  exit 0
+fi
 if command -v podman >/dev/null 2>&1; then
   P() { podman "$@"; }
 elif command -v flatpak-spawn >/dev/null 2>&1 && flatpak-spawn --host podman --version >/dev/null 2>&1; then
@@ -49,18 +95,6 @@ if ! P image exists "$IMAGE" 2>/dev/null; then
   P pull -q "$IMAGE" >/dev/null 2>&1 || { echo "pg-up: image $IMAGE is not available (no network?)" >&2; exit 3; }
 fi
 P rm -f "$NAME" >/dev/null 2>&1
-
-certs=
-if [ "$TLS" = 1 ]; then
-  tlsdir=${EIDER_TLS:-$here/../eider-tls}
-  pki=$here/target/pg/pki
-  rm -rf "$pki"
-  if ! sh "$tlsdir/tests/pki.sh" "$pki" >/dev/null 2>&1; then
-    echo "pg-up: cannot make the test certificates ($tlsdir/tests/pki.sh needs openssl)" >&2
-    exit 3
-  fi
-  certs=$(cd "$pki" && pwd -P)
-fi
 
 # the same shell script starts the server: with --tls it first installs the key where the server
 # user can own it (a key file must be mode 0600 and owned by the server's user)
@@ -90,14 +124,7 @@ if [ $i -ge 120 ]; then
   exit 3
 fi
 # the roles and pg_hba.conf, over the local socket (trusted)
-P exec -i "$NAME" psql -q -v ON_ERROR_STOP=1 -U eider -d eiderdb >/dev/null <<'EOF' || { echo "pg-up: cannot create the roles" >&2; exit 1; }
-CREATE ROLE scram_user LOGIN PASSWORD 'scram_pw';
-SET password_encryption = 'md5';
-CREATE ROLE md5_user LOGIN PASSWORD 'md5_pw';
-RESET password_encryption;
-CREATE ROLE pw_user LOGIN PASSWORD 'clear_pw';
-CREATE ROLE trust_user LOGIN;
-EOF
-P exec "$NAME" sh -c 'printf "local all all trust\nhost all md5_user all md5\nhost all pw_user all password\nhost all trust_user all trust\nhost all all all scram-sha-256\n" > "$PGDATA/pg_hba.conf"' || { echo "pg-up: cannot write pg_hba.conf" >&2; exit 1; }
+roles | P exec -i "$NAME" psql -q -v ON_ERROR_STOP=1 -U eider -d eiderdb >/dev/null || { echo "pg-up: cannot create the roles" >&2; exit 1; }
+hba | P exec -i "$NAME" sh -c 'cat > "$PGDATA/pg_hba.conf"' || { echo "pg-up: cannot write pg_hba.conf" >&2; exit 1; }
 P exec "$NAME" psql -q -U eider -d eiderdb -c 'SELECT pg_reload_conf()' >/dev/null || exit 1
 echo "pg-up: postgres $VERSION on 127.0.0.1:$PORT (tls=$TLS)"
