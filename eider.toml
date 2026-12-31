@@ -16,4 +16,4 @@ uses = ["net", "io", "clock", "fs"]
 [deps.command]
 git = "https://github.com/eider-lang/eider-command.git"
 version = "0.12.0"
-uses = ["io"]
+uses = ["io", "clock", "fs"]
