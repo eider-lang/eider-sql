@@ -3,6 +3,13 @@
 eider-sql's versions (semver). Before 1.0 the MAJOR.MINOR is the Eider toolchain's it goes
 with (`eider` in eider.toml), the PATCH its own.
 
+## 0.14.0
+
+For Eider 0.14: the version and the `eider` series move to 0.14 with the toolchain, and the sources use `private` and `internal` in place of `pub`.
+What you can use is the same as in 0.13.
+
+Generated code has to be made again: it follows the new words too (`eider-sql gen`).
+
 ## 0.13.0
 
 For Eider 0.13: the version and the `eider` series move to 0.13 with the toolchain; no source changes.
