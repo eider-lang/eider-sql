@@ -10,13 +10,13 @@ import std.strings
 import sql
 import sql.gen
 
-fn s(x: str) -> String { String.from(x) }
+private fn s(x: str) -> String { String.from(x) }
 
 /// `file` is the file name when the migration was read from one ("" for an embedded string).
-pub type Migration = { version: i64, name: String, text: String, checksum: String, no_tx: bool, file: String }
+type Migration = { version: i64, name: String, text: String, checksum: String, no_tx: bool, file: String }
 
 /// "NNN_name.sql" -> (version, name).
-pub fn parse_filename(file: String) -> Result[(i64, String), sql.Error] {
+fn parse_filename(file: String) -> Result[(i64, String), sql.Error] {
     if !strings.ends_with(file.copy(), ".sql") { return Err(bad_name(file)) }
     let stem = file.slice(0, file.len() - 4)
     let mut i: usize = 0
@@ -38,14 +38,14 @@ pub fn parse_filename(file: String) -> Result[(i64, String), sql.Error] {
     Ok((v, name))
 }
 
-fn bad_name(file: String) -> sql.Error {
+private fn bad_name(file: String) -> sql.Error {
     let mut m = s("a migration file is named <version>_<name>.sql (001_create_users.sql), not ")
     m.append(file)
     sql.error(m, sql.NOPOS)
 }
 
 /// Line endings normalized, so a checkout on another system has the same checksum.
-fn normalize(text: String) -> String {
+private fn normalize(text: String) -> String {
     let mut out = s("")
     let mut i: usize = 0
     while i < text.len() {
@@ -73,7 +73,7 @@ fn normalize(text: String) -> String {
 
 /// The checksum of a migration's text: "fnv64:<16 hex digits>:<length>" of the text with CRLF turned into LF.
 /// It detects an edit; it is not a cryptographic hash.
-pub fn checksum(text: String) -> String {
+fn checksum(text: String) -> String {
     let n = normalize(text)
     let mut out = s("fnv64:")
     out.append(gen.fingerprint(List[n.copy()]))
@@ -83,7 +83,7 @@ pub fn checksum(text: String) -> String {
 }
 
 /// A migration from its file name and text.
-pub fn from_file(file: String, text: String) -> Result[Migration, sql.Error] {
+fn from_file(file: String, text: String) -> Result[Migration, sql.Error] {
     let (v, name) = parse_filename(file)?
     let mut m = make(v, name, text)
     m.file = file
@@ -91,21 +91,21 @@ pub fn from_file(file: String, text: String) -> Result[Migration, sql.Error] {
 }
 
 /// A migration from parts (embedded strings: `(version, name, text)`).
-pub fn make(version: i64, name: String, text: String) -> Migration {
+fn make(version: i64, name: String, text: String) -> Migration {
     let norm = normalize(text)
     let first = first_line(norm.copy())
     let no_tx = strings.trim(first) == s("-- eider-sql: no-transaction")
     Migration(version, name, norm.copy(), checksum(norm), no_tx, s(""))
 }
 
-fn first_line(t: String) -> String {
+private fn first_line(t: String) -> String {
     let mut i: usize = 0
     while i < t.len() && t.byte(i) != 10 { i += 1 }
     t.slice(0, i)
 }
 
 /// Sorted by version; two with the same version are an error.
-pub fn order(ms: List[Migration]) -> Result[List[Migration], sql.Error] {
+fn order(ms: List[Migration]) -> Result[List[Migration], sql.Error] {
     let mut out: List[Migration] = ms.copy()
     // insertion sort: migration lists are short
     let mut i: usize = 1
@@ -134,7 +134,7 @@ pub fn order(ms: List[Migration]) -> Result[List[Migration], sql.Error] {
 }
 
 /// The (name, text) pairs `sql.ddl.build` takes, in version order.
-pub fn texts(ms: List[Migration]) -> List[(String, String)] {
+fn texts(ms: List[Migration]) -> List[(String, String)] {
     let mut out: List[(String, String)] = List.new()
     for m in ms {
         let mut label = String.from_int(m.version)

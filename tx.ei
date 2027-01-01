@@ -19,12 +19,12 @@ import postgres
 import postgres.client
 import postgres.pool
 
-pub type Isolation =
+type Isolation =
     | ReadCommitted
     | RepeatableRead
     | Serializable
 
-fn level(i: Isolation) -> str {
+private fn level(i: Isolation) -> str {
     match i {
         ReadCommitted => "READ COMMITTED"
         RepeatableRead => "REPEATABLE READ"
@@ -33,12 +33,12 @@ fn level(i: Isolation) -> str {
 }
 
 /// `client.transaction`: BEGIN, `f`, COMMIT on Ok, ROLLBACK on Err or trap.
-pub fn run[T](inout c: client.Conn, dl: time.Deadline, f: fn(inout client.Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock {
+fn run[T](inout c: client.Conn, dl: time.Deadline, f: fn(inout client.Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock {
     client.transaction(inout c, dl, f)
 }
 
 /// A transaction at the given isolation level, optionally read-only.
-pub fn run_isolated[T](inout c: client.Conn, iso: Isolation, read_only: bool, dl: time.Deadline, f: fn(inout client.Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock {
+fn run_isolated[T](inout c: client.Conn, iso: Isolation, read_only: bool, dl: time.Deadline, f: fn(inout client.Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock {
     let mut stmt = String.from("SET TRANSACTION ISOLATION LEVEL ")
     stmt.push_str(level(iso))
     if read_only { stmt.push_str(" READ ONLY") }
@@ -49,13 +49,13 @@ pub fn run_isolated[T](inout c: client.Conn, iso: Isolation, read_only: bool, dl
 }
 
 /// Whether the server aborted a transaction in a way that running it again may fix.
-pub fn retryable(e: postgres.Error) -> bool {
+fn retryable(e: postgres.Error) -> bool {
     e.sqlstate == String.from(postgres.SERIALIZATION_FAILURE) || e.sqlstate == String.from(postgres.DEADLOCK_DETECTED)
 }
 
 /// `run` again (at most `attempts` times in all) while the failure is `retryable`. The pause grows from 5 ms,
 /// doubling, and never passes the deadline.
-pub fn retry[T](inout c: client.Conn, attempts: u32, iso: Isolation, dl: time.Deadline, f: fn(inout client.Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock {
+fn retry[T](inout c: client.Conn, attempts: u32, iso: Isolation, dl: time.Deadline, f: fn(inout client.Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock {
     let mut n: u32 = 1
     let mut pause: i64 = 5
     while true {
@@ -74,11 +74,11 @@ pub fn retry[T](inout c: client.Conn, attempts: u32, iso: Isolation, dl: time.De
     r_unreachable()
 }
 
-fn r_unreachable[T]() -> Result[T, postgres.Error] {
+private fn r_unreachable[T]() -> Result[T, postgres.Error] {
     Err(postgres.fail(postgres.Usage, "unreachable"))
 }
 
 /// A transaction on a connection of the pool (`pool.with` around `client.transaction`).
-pub fn with_pool[T](p: pool.Pool, dl: time.Deadline, f: fn(inout client.Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock, fs {
+fn with_pool[T](p: pool.Pool, dl: time.Deadline, f: fn(inout client.Conn) -> Result[T, postgres.Error]) -> Result[T, postgres.Error] uses net, io, clock, fs {
     pool.with(p, dl, |inout c| -> Result[T, postgres.Error] { client.transaction(inout c, dl, f) })
 }

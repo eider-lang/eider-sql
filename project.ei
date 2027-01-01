@@ -17,9 +17,9 @@ import sql.migration
 import sql.queryfile
 import sql.schema
 
-fn s(x: str) -> String { String.from(x) }
+private fn s(x: str) -> String { String.from(x) }
 
-pub fn read_text(path: String) -> Result[String, String] uses fs {
+fn read_text(path: String) -> Result[String, String] uses fs {
     match fs.read(path.bytes()) {
         Ok(b) => {
             match String.from_bytes(b) {
@@ -41,7 +41,7 @@ pub fn read_text(path: String) -> Result[String, String] uses fs {
     }
 }
 
-fn join(dir: String, name: String) -> String {
+private fn join(dir: String, name: String) -> String {
     let mut p = dir.copy()
     if p.len() > 0 && p.byte(p.len() - 1) != 47 { p.push_str("/") }
     p.append(name)
@@ -49,7 +49,7 @@ fn join(dir: String, name: String) -> String {
 }
 
 /// The `.sql` files of `dir` (names only), sorted.
-fn sql_files(dir: String) -> Result[List[String], String] uses fs {
+private fn sql_files(dir: String) -> Result[List[String], String] uses fs {
     let names = match fs.list(dir.bytes()) {
         Ok(n) => n
         Err(e) => {
@@ -79,7 +79,7 @@ fn sql_files(dir: String) -> Result[List[String], String] uses fs {
 }
 
 /// The migrations of `dir`, in version order.
-pub fn load_migrations(dir: String) -> Result[List[migration.Migration], String] uses fs {
+fn load_migrations(dir: String) -> Result[List[migration.Migration], String] uses fs {
     let files = sql_files(dir.copy())?
     let mut ms: List[migration.Migration] = List.new()
     for f in files {
@@ -107,7 +107,7 @@ pub fn load_migrations(dir: String) -> Result[List[migration.Migration], String]
 }
 
 /// The schema the migrations build. Errors name the file, line and column.
-pub fn schema_of(dir: String, ms: List[migration.Migration]) -> Result[schema.Schema, String] {
+fn schema_of(dir: String, ms: List[migration.Migration]) -> Result[schema.Schema, String] {
     let mut sch = schema.empty()
     for m in ms {
         match ddl.apply(sch.copy(), m.text.copy()) {
@@ -121,7 +121,7 @@ pub fn schema_of(dir: String, ms: List[migration.Migration]) -> Result[schema.Sc
     Ok(sch)
 }
 
-pub type Checked = {
+type Checked = {
     file: String,
     text: String,
     queries: List[queryfile.Query],
@@ -130,7 +130,7 @@ pub type Checked = {
 
 /// Reads and checks every query file of `dir` against `sch`. All the problems of all the files are
 /// returned together (one per query), not just the first.
-pub fn check_queries(dir: String, sch: schema.Schema) -> Result[List[Checked], List[String]] uses fs {
+fn check_queries(dir: String, sch: schema.Schema) -> Result[List[Checked], List[String]] uses fs {
     let mut problems: List[String] = List.new()
     let mut out: List[Checked] = List.new()
     let files = match sql_files(dir.copy()) {
@@ -175,7 +175,7 @@ pub fn check_queries(dir: String, sch: schema.Schema) -> Result[List[Checked], L
 }
 
 /// The module text for a checked query file, with the fingerprint of the migrations and the file.
-pub fn generate_one(ms: List[migration.Migration], sch: schema.Schema, c: Checked) -> Result[String, String] {
+fn generate_one(ms: List[migration.Migration], sch: schema.Schema, c: Checked) -> Result[String, String] {
     let mut parts: List[String] = List.new()
     for m in ms { parts.push(m.text.copy()) }
     parts.push(c.text.copy())
@@ -187,14 +187,14 @@ pub fn generate_one(ms: List[migration.Migration], sch: schema.Schema, c: Checke
 }
 
 /// The module file name for a query file (`users.sql` -> `users.ei`).
-pub fn module_name(file: String) -> String {
+fn module_name(file: String) -> String {
     let mut n = file.slice(0, file.len() - 4)
     n.push_str(".ei")
     n
 }
 
 /// The `// inputs: <hash>` of a generated file, if it has one.
-pub fn header_hash(text: String) -> Option[String] {
+fn header_hash(text: String) -> Option[String] {
     let marker = s("// inputs: ")
     match strings.find(text.copy(), marker.copy()) {
         Some(i) => {
@@ -209,7 +209,7 @@ pub fn header_hash(text: String) -> Option[String] {
 
 /// Writes (or, with `check_only`, only compares) the generated module of every query file into `out`.
 /// Returns what it did, one line per file.
-pub fn gen_all(migrations: String, queries: String, out: String, check_only: bool) -> Result[List[String], List[String]] uses fs {
+fn gen_all(migrations: String, queries: String, out: String, check_only: bool) -> Result[List[String], List[String]] uses fs {
     let ms = match load_migrations(migrations.copy()) {
         Ok(m) => m
         Err(e) => { return Err(List[e]) }
@@ -268,7 +268,7 @@ pub fn gen_all(migrations: String, queries: String, out: String, check_only: boo
     Ok(report)
 }
 
-fn msg2(a: String, b: String) -> String {
+private fn msg2(a: String, b: String) -> String {
     let mut m = a.copy()
     m.append(b)
     m

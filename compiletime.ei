@@ -23,16 +23,16 @@ import sql.gen
 import sql.queryfile
 import sql.schema
 
-fn s(x: str) -> String { String.from(x) }
+private fn s(x: str) -> String { String.from(x) }
 
-fn label(prefix: str, i: usize) -> String {
+private fn label(prefix: str, i: usize) -> String {
     let mut l = s(prefix)
     l.append(String.from_int((i + 1) as i64))
     l
 }
 
 /// The schema after the migrations, or the first problem as text.
-pub fn schema_of(migrations: List[str]) -> Result[schema.Schema, String] {
+fn schema_of(migrations: List[str]) -> Result[schema.Schema, String] {
     let mut sch = schema.empty()
     let mut i: usize = 0
     for m in migrations {
@@ -48,7 +48,7 @@ pub fn schema_of(migrations: List[str]) -> Result[schema.Schema, String] {
 
 /// All the problems of the query files against the schema the migrations build, as text lines (empty: all fine),
 /// and the number of queries checked.
-pub fn problems(migrations: List[str], query_files: List[str]) -> (List[String], i32) {
+fn problems(migrations: List[str], query_files: List[str]) -> (List[String], i32) {
     let mut out: List[String] = List.new()
     let sch = match schema_of(migrations) {
         Ok(x) => x
@@ -83,7 +83,7 @@ pub fn problems(migrations: List[str], query_files: List[str]) -> (List[String],
 }
 
 /// Checks the queries against the migrations; the number of queries, or a trap listing every problem.
-pub fn check_all(migrations: List[str], query_files: List[str]) -> i32 {
+fn check_all(migrations: List[str], query_files: List[str]) -> i32 {
     let (ps, n) = problems(migrations, query_files)
     if ps.len() > 0 {
         let mut all = s("eider-sql: ")
@@ -102,7 +102,7 @@ pub fn check_all(migrations: List[str], query_files: List[str]) -> i32 {
 /// (`params: $1 int8; columns: id int8; name text?;`, as `sql.check.describe` writes it, `?` marks NULL), so that
 /// a change to a migration that changes the types a query gets breaks the build until the code is updated. Traps
 /// with the actual signature on a mismatch, or when the query is missing or does not check; returns true.
-pub fn expect_signature(migrations: List[str], query_files: List[str], name: str, expected: str) -> bool {
+fn expect_signature(migrations: List[str], query_files: List[str], name: str, expected: str) -> bool {
     let sch = match schema_of(migrations) {
         Ok(x) => x
         Err(e) => { panic("{e}") }
@@ -146,7 +146,7 @@ pub fn expect_signature(migrations: List[str], query_files: List[str], name: str
 ///
 /// Traps (an error of the import, E0807) with every problem when a query does not fit the schema or cannot be
 /// generated.
-pub fn typed_module(migrations: List[str], query_files: List[str]) -> String {
+fn typed_module(migrations: List[str], query_files: List[str]) -> String {
     let checked = check_all(migrations, query_files)
     let sch = schema_of(migrations).unwrap()
     let mut out = s("")

@@ -14,7 +14,7 @@ import sql.lex
 import sql.schema
 
 /// Runs the statements of `text` against `s` and returns the new schema.
-pub fn apply(s: schema.Schema, text: String) -> Result[schema.Schema, sql.Error] {
+fn apply(s: schema.Schema, text: String) -> Result[schema.Schema, sql.Error] {
     let toks = lex.lex(text)?
     let mut out = s.copy()
     let mut i: usize = 0
@@ -37,7 +37,7 @@ pub fn apply(s: schema.Schema, text: String) -> Result[schema.Schema, sql.Error]
 
 /// Runs every `(name, text)` migration in order against an empty schema. The error names the
 /// migration.
-pub fn build(migrations: List[(String, String)]) -> Result[schema.Schema, sql.Error] {
+fn build(migrations: List[(String, String)]) -> Result[schema.Schema, sql.Error] {
     let mut s = schema.empty()
     for m in migrations {
         let (name, text) = m
@@ -55,11 +55,11 @@ pub fn build(migrations: List[(String, String)]) -> Result[schema.Schema, sql.Er
     Ok(s)
 }
 
-fn note(inout s: schema.Schema, what: String) {
+private fn note(inout s: schema.Schema, what: String) {
     if s.notes.len() < 100 { s.notes.push(what) }
 }
 
-fn first_words(c: cursor.Cur, n: usize) -> String {
+private fn first_words(c: cursor.Cur, n: usize) -> String {
     let mut out = String.from("")
     let mut k: usize = 0
     while k < n {
@@ -72,7 +72,7 @@ fn first_words(c: cursor.Cur, n: usize) -> String {
     out
 }
 
-fn statement(inout s: schema.Schema, toks: List[lex.Tok]) -> Result[(), sql.Error] {
+private fn statement(inout s: schema.Schema, toks: List[lex.Tok]) -> Result[(), sql.Error] {
     let mut c = cursor.new(toks)
     let w = cursor.peek(c)
     if w.kind != lex.T_WORD { return Err(cursor.fail(c, String.from("expected a statement"))) }
@@ -118,13 +118,13 @@ fn statement(inout s: schema.Schema, toks: List[lex.Tok]) -> Result[(), sql.Erro
 
 // ----------------------------------------------------------------------------- types
 
-pub type ParsedType = { ty: String, array: bool, serial: bool }
+type ParsedType = { ty: String, array: bool, serial: bool }
 
-fn type_error(c: cursor.Cur, what: String) -> sql.Error { cursor.fail(c, what) }
+private fn type_error(c: cursor.Cur, what: String) -> sql.Error { cursor.fail(c, what) }
 
 /// Reads a type name: `int8`, `character varying(20)`, `timestamp(3) with time zone`, `text[]`,
 /// `public.mood`, `numeric(10, 2)[]`.
-pub fn parse_type(inout c: cursor.Cur, s: schema.Schema) -> Result[ParsedType, sql.Error] {
+fn parse_type(inout c: cursor.Cur, s: schema.Schema) -> Result[ParsedType, sql.Error] {
     let t = cursor.peek(c)
     if t.kind != lex.T_WORD && t.kind != lex.T_QUOTED {
         return Err(type_error(c, String.from("expected a type")))
@@ -182,18 +182,18 @@ pub fn parse_type(inout c: cursor.Cur, s: schema.Schema) -> Result[ParsedType, s
 }
 
 /// Whether the checker can read a column of this type: a builtin or a known enum.
-pub fn known_type(s: schema.Schema, ty: String) -> bool {
+fn known_type(s: schema.Schema, ty: String) -> bool {
     if schema.is_builtin(ty.copy()) { return true }
     schema.find_enum(s, ty).is_some()
 }
 
 // ----------------------------------------------------------------------------- CREATE TABLE
 
-fn constraint_start(c: cursor.Cur) -> bool {
+private fn constraint_start(c: cursor.Cur) -> bool {
     cursor.is_word(c, "constraint") || cursor.is_word(c, "primary") || cursor.is_word(c, "unique") || cursor.is_word(c, "foreign") || cursor.is_word(c, "check") || cursor.is_word(c, "exclude")
 }
 
-fn create_table(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn create_table(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
     if cursor.is_word(c, "if") && cursor.is_word_at(c, 1, "not") && cursor.is_word_at(c, 2, "exists") {
         cursor.bump(inout c)
         cursor.bump(inout c)
@@ -258,7 +258,7 @@ fn create_table(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.E
     Ok(())
 }
 
-fn set_pk(inout t: schema.Table, cols: List[String], at: usize) -> Result[(), sql.Error] {
+private fn set_pk(inout t: schema.Table, cols: List[String], at: usize) -> Result[(), sql.Error] {
     for cn in cols {
         match schema.find_column(t, cn.copy()) {
             Some(j) => {
@@ -277,7 +277,7 @@ fn set_pk(inout t: schema.Table, cols: List[String], at: usize) -> Result[(), sq
     Ok(())
 }
 
-fn column_def(inout t: schema.Table, s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn column_def(inout t: schema.Table, s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
     let at = cursor.pos(c)
     let name = cursor.any_name(inout c)?
     let pt = parse_type(inout c, s.copy())?
@@ -297,7 +297,7 @@ fn column_def(inout t: schema.Table, s: schema.Schema, inout c: cursor.Cur) -> R
 }
 
 
-fn column_constraints(inout t: schema.Table, inout col: schema.Column, inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn column_constraints(inout t: schema.Table, inout col: schema.Column, inout c: cursor.Cur) -> Result[(), sql.Error] {
     let stops = List["not", "null", "primary", "unique", "references", "check", "constraint", "generated", "collate", "default"]
     let mut go = true
     while go {
@@ -359,7 +359,7 @@ fn column_constraints(inout t: schema.Table, inout col: schema.Column, inout c: 
 }
 
 /// `ON DELETE|UPDATE action`, `MATCH x`, `[NOT] DEFERRABLE`, `INITIALLY x` after REFERENCES.
-fn fk_actions(inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn fk_actions(inout c: cursor.Cur) -> Result[(), sql.Error] {
     let mut go = true
     while go {
         if cursor.eat_word(inout c, "on") {
@@ -388,7 +388,7 @@ fn fk_actions(inout c: cursor.Cur) -> Result[(), sql.Error] {
     Ok(())
 }
 
-fn table_constraint(inout t: schema.Table, inout pending_pk: List[String], inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn table_constraint(inout t: schema.Table, inout pending_pk: List[String], inout c: cursor.Cur) -> Result[(), sql.Error] {
     if cursor.eat_word(inout c, "constraint") {
         let cn = cursor.any_name(inout c)?
     }
@@ -428,7 +428,7 @@ fn table_constraint(inout t: schema.Table, inout pending_pk: List[String], inout
 }
 
 /// `INCLUDE (...)`, `WITH (...)`, `USING INDEX TABLESPACE x`, `DEFERRABLE ...` after a key.
-fn skip_index_params(inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn skip_index_params(inout c: cursor.Cur) -> Result[(), sql.Error] {
     let mut go = true
     while go {
         if cursor.eat_word(inout c, "include") || cursor.eat_word(inout c, "with") {
@@ -453,14 +453,14 @@ fn skip_index_params(inout c: cursor.Cur) -> Result[(), sql.Error] {
 
 // ----------------------------------------------------------------------------- ALTER TABLE
 
-fn no_table(name: String, at: usize) -> sql.Error {
+private fn no_table(name: String, at: usize) -> sql.Error {
     let mut m = String.from("relation \"")
     m.append(name)
     m.push_str("\" does not exist")
     sql.error(m, at)
 }
 
-fn no_column(table: String, name: String, at: usize) -> sql.Error {
+private fn no_column(table: String, name: String, at: usize) -> sql.Error {
     let mut m = String.from("column \"")
     m.append(name)
     m.push_str("\" of relation \"")
@@ -469,7 +469,7 @@ fn no_column(table: String, name: String, at: usize) -> sql.Error {
     sql.error(m, at)
 }
 
-fn if_exists(inout c: cursor.Cur) -> bool {
+private fn if_exists(inout c: cursor.Cur) -> bool {
     if cursor.is_word(c, "if") && cursor.is_word_at(c, 1, "exists") {
         cursor.bump(inout c)
         cursor.bump(inout c)
@@ -478,7 +478,7 @@ fn if_exists(inout c: cursor.Cur) -> bool {
     false
 }
 
-fn alter_table(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn alter_table(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
     let missing_ok = if_exists(inout c)
     cursor.eat_word(inout c, "only")
     let at = cursor.pos(c)
@@ -648,7 +648,7 @@ fn alter_table(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Er
     Ok(())
 }
 
-fn strings_ends_with(s: String, suffix: str) -> bool {
+private fn strings_ends_with(s: String, suffix: str) -> bool {
     let sf = String.from(suffix)
     if sf.len() > s.len() { return false }
     s.slice(s.len() - sf.len(), s.len()) == sf
@@ -656,7 +656,7 @@ fn strings_ends_with(s: String, suffix: str) -> bool {
 
 // ----------------------------------------------------------------------------- DROP
 
-fn drop_table(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn drop_table(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
     let ie = if_exists(inout c)
     let mut more = true
     while more {
@@ -678,7 +678,7 @@ fn drop_table(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Err
     Ok(())
 }
 
-fn drop_index(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn drop_index(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
     cursor.eat_word(inout c, "concurrently")
     let ie = if_exists(inout c)
     let mut more = true
@@ -703,7 +703,7 @@ fn drop_index(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Err
     Ok(())
 }
 
-fn create_index(inout s: schema.Schema, inout c: cursor.Cur, unique: bool) -> Result[(), sql.Error] {
+private fn create_index(inout s: schema.Schema, inout c: cursor.Cur, unique: bool) -> Result[(), sql.Error] {
     cursor.eat_word(inout c, "concurrently")
     if cursor.is_word(c, "if") && cursor.is_word_at(c, 1, "not") && cursor.is_word_at(c, 2, "exists") {
         cursor.bump(inout c)
@@ -743,7 +743,7 @@ fn create_index(inout s: schema.Schema, inout c: cursor.Cur, unique: bool) -> Re
 
 // ----------------------------------------------------------------------------- enums
 
-fn create_type(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn create_type(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
     let at = cursor.pos(c)
     let name = cursor.qname(inout c)?
     if !cursor.eat_word(inout c, "as") {
@@ -779,7 +779,7 @@ fn create_type(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Er
     Ok(())
 }
 
-fn alter_type(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn alter_type(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
     let at = cursor.pos(c)
     let name = cursor.qname(inout c)?
     let ei = match schema.find_enum(s.copy(), name.copy()) {
@@ -800,7 +800,7 @@ fn alter_type(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Err
     Ok(())
 }
 
-fn drop_type(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
+private fn drop_type(inout s: schema.Schema, inout c: cursor.Cur) -> Result[(), sql.Error] {
     let ie = if_exists(inout c)
     let mut more = true
     while more {

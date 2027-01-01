@@ -10,48 +10,48 @@
 import std.utf8
 import sql
 
-pub const T_EOF: u8 = 0
-pub const T_WORD: u8 = 1
-pub const T_QUOTED: u8 = 2
-pub const T_NUM: u8 = 3
-pub const T_STR: u8 = 4
-pub const T_PARAM: u8 = 5
-pub const T_NAMED: u8 = 6
-pub const T_OP: u8 = 7
-pub const T_COMMENT: u8 = 8
+const T_EOF: u8 = 0
+const T_WORD: u8 = 1
+const T_QUOTED: u8 = 2
+const T_NUM: u8 = 3
+const T_STR: u8 = 4
+const T_PARAM: u8 = 5
+const T_NAMED: u8 = 6
+const T_OP: u8 = 7
+const T_COMMENT: u8 = 8
 
 /// A token: its kind, its text (see the module comment), and where it is in the source.
-pub type Tok = { kind: u8, text: String, pos: usize, end: usize }
+type Tok = { kind: u8, text: String, pos: usize, end: usize }
 
 /// The most tokens one text may have; a bigger one is an error, never a slow or huge run.
-pub const MAX_TOKENS: usize = 200000
+const MAX_TOKENS: usize = 200000
 
-fn is_word_start(b: u8) -> bool { (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b >= 128 }
-fn is_word_char(b: u8) -> bool { is_word_start(b) || (b >= 48 && b <= 57) || b == 36 }
-fn is_digit(b: u8) -> bool { b >= 48 && b <= 57 }
-fn is_space(b: u8) -> bool { b == 32 || b == 9 || b == 10 || b == 13 || b == 11 || b == 12 }
+private fn is_word_start(b: u8) -> bool { (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95 || b >= 128 }
+private fn is_word_char(b: u8) -> bool { is_word_start(b) || (b >= 48 && b <= 57) || b == 36 }
+private fn is_digit(b: u8) -> bool { b >= 48 && b <= 57 }
+private fn is_space(b: u8) -> bool { b == 32 || b == 9 || b == 10 || b == 13 || b == 11 || b == 12 }
 
-fn is_op_char(b: u8) -> bool {
+private fn is_op_char(b: u8) -> bool {
     b == 43 || b == 45 || b == 42 || b == 47 || b == 60 || b == 62 || b == 61 || b == 126 || b == 33 || b == 64 || b == 35 || b == 37 || b == 94 || b == 38 || b == 124 || b == 96 || b == 63
 }
 
-fn is_special_op_char(b: u8) -> bool {
+private fn is_special_op_char(b: u8) -> bool {
     b == 126 || b == 33 || b == 64 || b == 35 || b == 37 || b == 94 || b == 38 || b == 124 || b == 96 || b == 63
 }
 
-fn text_of(b: List[u8]) -> String { utf8.lossy(b) }
+private fn text_of(b: List[u8]) -> String { utf8.lossy(b) }
 
-fn tok(kind: u8, text: String, pos: usize, end: usize) -> Tok { Tok(kind, text, pos, end) }
+private fn tok(kind: u8, text: String, pos: usize, end: usize) -> Tok { Tok(kind, text, pos, end) }
 
-fn at(s: String, i: usize) -> u8 { if i < s.len() { s.byte(i) } else { 0 } }
+private fn at(s: String, i: usize) -> u8 { if i < s.len() { s.byte(i) } else { 0 } }
 
 /// Lexes `src`, dropping comments.
-pub fn lex(src: String) -> Result[List[Tok], sql.Error] { lex_inner(src, false) }
+fn lex(src: String) -> Result[List[Tok], sql.Error] { lex_inner(src, false) }
 
 /// Lexes `src`, keeping `--` comments (as `T_COMMENT` tokens whose text is the comment after the dashes).
-pub fn lex_with_comments(src: String) -> Result[List[Tok], sql.Error] { lex_inner(src, true) }
+fn lex_with_comments(src: String) -> Result[List[Tok], sql.Error] { lex_inner(src, true) }
 
-fn lex_inner(src: String, keep: bool) -> Result[List[Tok], sql.Error] {
+private fn lex_inner(src: String, keep: bool) -> Result[List[Tok], sql.Error] {
     let mut out: List[Tok] = List.new()
     let n = src.len()
     let mut i: usize = 0
@@ -239,7 +239,7 @@ fn lex_inner(src: String, keep: bool) -> Result[List[Tok], sql.Error] {
     Ok(out)
 }
 
-fn find_from(s: String, needle: String, from: usize) -> Option[usize] {
+private fn find_from(s: String, needle: String, from: usize) -> Option[usize] {
     if needle.len() == 0 { return None }
     if needle.len() > s.len() { return None }
     let last = s.len() - needle.len()
@@ -256,7 +256,7 @@ fn find_from(s: String, needle: String, from: usize) -> Option[usize] {
 }
 
 /// Reads the string literal whose opening quote is at `open`; returns its text and the offset after it.
-fn read_string(src: String, open: usize, escapes: bool) -> Result[(String, usize), sql.Error] {
+private fn read_string(src: String, open: usize, escapes: bool) -> Result[(String, usize), sql.Error] {
     let n = src.len()
     let mut j = open + 1
     let mut buf: List[u8] = List.new()
@@ -283,7 +283,7 @@ fn read_string(src: String, open: usize, escapes: bool) -> Result[(String, usize
 }
 
 /// A short description of a token for messages: `end of input`, `` `select` ``, a string as `'...'`.
-pub fn describe(t: Tok) -> String {
+fn describe(t: Tok) -> String {
     if t.kind == T_EOF { return String.from("end of input") }
     let mut m = String.from("`")
     if t.kind == T_STR {

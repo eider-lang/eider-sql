@@ -15,26 +15,26 @@ import std.strings
 /// Why a piece of SQL was refused, and where: `pos` is a byte offset into the text that was being
 /// read (`NOPOS` when there is none). A message starting with `unsupported:` names SQL that is valid
 /// but outside what the checker analyzes (it never guesses).
-pub type Error = { msg: String, pos: usize }
+type Error = { msg: String, pos: usize }
 
 /// "no position".
-pub const NOPOS: usize = 18446744073709551615
+const NOPOS: usize = 18446744073709551615
 
-pub const VERSION: str = "0.7.0"
+const VERSION: str = "0.7.0"
 
-pub fn error(msg: String, pos: usize) -> Error { Error(msg, pos) }
+fn error(msg: String, pos: usize) -> Error { Error(msg, pos) }
 
 /// `unsupported: <what>` at `pos`.
-pub fn unsupported(what: String, pos: usize) -> Error {
+fn unsupported(what: String, pos: usize) -> Error {
     let mut m = String.from("unsupported: ")
     m.append(what)
     Error(m, pos)
 }
 
-pub fn is_unsupported(e: Error) -> bool { strings.starts_with(e.msg, "unsupported:") }
+fn is_unsupported(e: Error) -> bool { strings.starts_with(e.msg, "unsupported:") }
 
 /// The 1-based line and column of byte offset `pos` in `src`.
-pub fn line_col(src: String, pos: usize) -> (usize, usize) {
+fn line_col(src: String, pos: usize) -> (usize, usize) {
     let mut line: usize = 1
     let mut col: usize = 1
     let mut i: usize = 0
@@ -51,7 +51,7 @@ pub fn line_col(src: String, pos: usize) -> (usize, usize) {
 }
 
 /// "file:line:col: message" (or "file: message" when there is no position).
-pub fn format_error(file: String, src: String, e: Error) -> String {
+fn format_error(file: String, src: String, e: Error) -> String {
     let mut out = file.copy()
     if e.pos != NOPOS {
         let (l, c) = line_col(src, e.pos)
@@ -66,7 +66,7 @@ pub fn format_error(file: String, src: String, e: Error) -> String {
 }
 
 /// `s` with ASCII letters lowercased.
-pub fn lower(s: String) -> String { strings.to_lower(s) }
+fn lower(s: String) -> String { strings.to_lower(s) }
 
 /// `a == b` where `b` is a literal.
-pub fn is(a: String, b: str) -> bool { a == String.from(b) }
+fn is(a: String, b: str) -> bool { a == String.from(b) }

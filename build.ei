@@ -28,13 +28,13 @@ import postgres.typed
 import sql
 import sql.schema
 
-fn s(x: str) -> String { String.from(x) }
+private fn s(x: str) -> String { String.from(x) }
 
-pub type Dir =
+type Dir =
     | Asc
     | Desc
 
-pub type Cmp =
+type Cmp =
     | Eq
     | Ne
     | Lt
@@ -44,7 +44,7 @@ pub type Cmp =
     | Like
     | ILike
 
-fn cmp_text(c: Cmp) -> str {
+private fn cmp_text(c: Cmp) -> str {
     match c {
         Eq => "="
         Ne => "<>"
@@ -57,20 +57,20 @@ fn cmp_text(c: Cmp) -> str {
     }
 }
 
-const K_COMPARE: u8 = 0
-const K_ANY: u8 = 1
-const K_NULL: u8 = 2
-const K_NOT_NULL: u8 = 3
-const K_NOT_ANY: u8 = 4
+private const K_COMPARE: u8 = 0
+private const K_ANY: u8 = 1
+private const K_NULL: u8 = 2
+private const K_NOT_NULL: u8 = 3
+private const K_NOT_ANY: u8 = 4
 
-type Cond = { kind: u8, col: String, op: String, value: postgres.Value, values: List[postgres.Value] }
+private type Cond = { kind: u8, col: String, op: String, value: postgres.Value, values: List[postgres.Value] }
 
-const Q_SELECT: u8 = 1
-const Q_INSERT: u8 = 2
-const Q_UPDATE: u8 = 3
-const Q_DELETE: u8 = 4
+private const Q_SELECT: u8 = 1
+private const Q_INSERT: u8 = 2
+private const Q_UPDATE: u8 = 3
+private const Q_DELETE: u8 = 4
 
-pub type Builder = {
+type Builder = {
     kind: u8,
     table: String,
     cols: List[String],
@@ -90,33 +90,33 @@ pub type Builder = {
 }
 
 /// The SQL and its parameters.
-pub type Built = { sql: String, params: List[postgres.Value] }
+type Built = { sql: String, params: List[postgres.Value] }
 
 /// The names in `xs` as Strings (a list of literals is a `List[str]`).
-pub fn names(xs: List[str]) -> List[String] {
+fn names(xs: List[str]) -> List[String] {
     let mut out: List[String] = List.new()
     for x in xs { out.push(String.from(x)) }
     out
 }
 
-fn new_builder(kind: u8, table: String, cols: List[String]) -> Builder {
+private fn new_builder(kind: u8, table: String, cols: List[String]) -> Builder {
     Builder(kind, table, cols, List.new(), List.new(), false, 0, false, 0, List.new(), List.new(), List.new(), false, false, schema.empty(), s(""))
 }
 
 /// `SELECT cols FROM table`.
-pub fn select(table: String, cols: List[String]) -> Builder { new_builder(Q_SELECT, table, cols) }
+fn select(table: String, cols: List[String]) -> Builder { new_builder(Q_SELECT, table, cols) }
 
 /// `INSERT INTO table (cols) VALUES ...`: add rows with `row`.
-pub fn insert_into(table: String, cols: List[String]) -> Builder { new_builder(Q_INSERT, table, cols) }
+fn insert_into(table: String, cols: List[String]) -> Builder { new_builder(Q_INSERT, table, cols) }
 
 /// `UPDATE table SET ...`: add assignments with `set`.
-pub fn update(table: String) -> Builder { new_builder(Q_UPDATE, table, List.new()) }
+fn update(table: String) -> Builder { new_builder(Q_UPDATE, table, List.new()) }
 
 /// `DELETE FROM table`.
-pub fn delete_from(table: String) -> Builder { new_builder(Q_DELETE, table, List.new()) }
+fn delete_from(table: String) -> Builder { new_builder(Q_DELETE, table, List.new()) }
 
 /// Whether `n` is a name the builder writes: letters, digits and `_`, starting with a letter or `_`, up to 63.
-pub fn ident_ok(n: String) -> bool {
+fn ident_ok(n: String) -> bool {
     if n.len() == 0 || n.len() > 63 { return false }
     for i in 0..n.len() {
         let b = n.byte(i)
@@ -127,7 +127,7 @@ pub fn ident_ok(n: String) -> bool {
     true
 }
 
-fn quote(n: String) -> String { client.quote_ident(n) }
+private fn quote(n: String) -> String { client.quote_ident(n) }
 
 impl Builder {
     fn fail(self, msg: String) -> Builder {
@@ -239,9 +239,9 @@ impl Builder {
     fn build(self) -> Result[Built, sql.Error] { finish(self.copy()) }
 }
 
-fn fail_text(msg: String) -> sql.Error { sql.error(msg, sql.NOPOS) }
+private fn fail_text(msg: String) -> sql.Error { sql.error(msg, sql.NOPOS) }
 
-fn cols_text(cols: List[String]) -> String {
+private fn cols_text(cols: List[String]) -> String {
     let mut out = s("")
     let mut first = true
     for c in cols {
@@ -252,7 +252,7 @@ fn cols_text(cols: List[String]) -> String {
     out
 }
 
-fn check_schema(b: Builder) -> Option[String] {
+private fn check_schema(b: Builder) -> Option[String] {
     if !b.has_schema { return None }
     let ti = match schema.find_table(b.sch.copy(), b.table.copy()) {
         Some(i) => i
@@ -287,14 +287,14 @@ fn check_schema(b: Builder) -> Option[String] {
     None
 }
 
-fn add_param(inout params: List[postgres.Value], v: postgres.Value) -> String {
+private fn add_param(inout params: List[postgres.Value], v: postgres.Value) -> String {
     params.push(v)
     let mut p = s("$")
     p.append(String.from_int(params.len() as i64))
     p
 }
 
-fn where_text(b: Builder, inout params: List[postgres.Value]) -> String {
+private fn where_text(b: Builder, inout params: List[postgres.Value]) -> String {
     if b.conds.len() == 0 { return s("") }
     let mut out = s(" WHERE ")
     let mut first = true
@@ -324,14 +324,14 @@ fn where_text(b: Builder, inout params: List[postgres.Value]) -> String {
     out
 }
 
-fn returning_text(b: Builder) -> String {
+private fn returning_text(b: Builder) -> String {
     if b.returning.len() == 0 { return s("") }
     let mut out = s(" RETURNING ")
     out.append(cols_text(b.returning.copy()))
     out
 }
 
-fn finish(b: Builder) -> Result[Built, sql.Error] {
+private fn finish(b: Builder) -> Result[Built, sql.Error] {
     if b.error.len() > 0 { return Err(fail_text(b.error.copy())) }
     if !ident_ok(b.table.copy()) {
         let mut m = s("not a valid table name: ")
@@ -431,11 +431,11 @@ fn finish(b: Builder) -> Result[Built, sql.Error] {
 }
 
 /// Runs a built SELECT (or a statement with RETURNING) and reads the rows as `T`s.
-pub fn query[T: serialization.Deserialize](inout c: client.Conn, b: Built, dl: time.Deadline) -> Result[List[T], postgres.Error] uses net, io, clock {
+fn query[T: serialization.Deserialize](inout c: client.Conn, b: Built, dl: time.Deadline) -> Result[List[T], postgres.Error] uses net, io, clock {
     typed.query[T](inout c, b.sql.copy(), b.params.copy(), dl)
 }
 
 /// Runs a built INSERT, UPDATE or DELETE; the number of rows changed.
-pub fn exec(inout c: client.Conn, b: Built, dl: time.Deadline) -> Result[u64, postgres.Error] uses net, io, clock {
+fn exec(inout c: client.Conn, b: Built, dl: time.Deadline) -> Result[u64, postgres.Error] uses net, io, clock {
     c.exec(b.sql.copy(), b.params.copy(), dl)
 }

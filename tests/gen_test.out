@@ -10,8 +10,8 @@ refused: the annotation has no statement
 refused: the kind of a query is :one, :opt, :many or :exec
 refused: a query uses named (:name) or positional ($n) parameters, not both
 refused: the query name is used twice
-orders.sql: 2636 bytes, matches the golden file: true, hash c9763ab4cba65dd0
-users.sql: 4169 bytes, matches the golden file: true, hash 2cd93415601210a4
+orders.sql: 2588 bytes, matches the golden file: true, hash c9763ab4cba65dd0
+users.sql: 4093 bytes, matches the golden file: true, hash 2cd93415601210a4
 gen error: the query Dup returns two columns named "id"; give one an alias
 gen error: the result column "?column?" of Odd is not a valid field name; give it an alias (AS name)
 gen error: unsupported: the result column "age" of Iv has the type interval, which postgres.typed cannot decode or send; cast it to text in the query
@@ -26,15 +26,15 @@ import postgres.client
 import postgres.typed
 
 /// Kw (many).
-pub const KW_SQL: str = "SELECT id AS type, email AS match FROM users"
+const KW_SQL: str = "SELECT id AS type, email AS match FROM users"
 
 @[derive(Deserialize)]
-pub type KwRow = {
+type KwRow = {
     @[serialization(name = "type")] type_: i64,
     @[serialization(name = "match")] match_: String
 }
 
-pub fn kw(inout c: client.Conn, dl: time.Deadline) -> Result[List[KwRow], postgres.Error] uses net, io, clock {
+fn kw(inout c: client.Conn, dl: time.Deadline) -> Result[List[KwRow], postgres.Error] uses net, io, clock {
     let args: List[postgres.Value] = List.new()
     typed.query[KwRow](inout c, KW_SQL, args, dl)
 }
@@ -50,9 +50,9 @@ import postgres.client
 import postgres.typed
 
 /// Pm (exec).
-pub const PM_SQL: str = "UPDATE users SET name = $1, age = $2 WHERE id = $3"
+const PM_SQL: str = "UPDATE users SET name = $1, age = $2 WHERE id = $3"
 
-pub fn pm(inout c: client.Conn, type_: Option[String], c_: i32, dl_: i64, dl: time.Deadline) -> Result[u64, postgres.Error] uses net, io, clock {
+fn pm(inout c: client.Conn, type_: Option[String], c_: i32, dl_: i64, dl: time.Deadline) -> Result[u64, postgres.Error] uses net, io, clock {
     let v1 = match type_ {
         Some(x) => postgres.Text(x)
         None => postgres.Null

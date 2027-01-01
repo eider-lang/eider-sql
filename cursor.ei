@@ -6,40 +6,40 @@ import sql.lex
 
 /// The most nesting (parentheses, sub-expressions) the parsers follow; deeper input is an error, so
 /// hostile text cannot overflow the stack.
-pub const MAX_DEPTH: u32 = 64
+const MAX_DEPTH: u32 = 64
 
-pub type Cur = { toks: List[lex.Tok], i: usize, depth: u32 }
+type Cur = { toks: List[lex.Tok], i: usize, depth: u32 }
 
 /// A cursor on `toks` (which ends with a `T_EOF` token, as `lex.lex` leaves it).
-pub fn new(toks: List[lex.Tok]) -> Cur { Cur(toks, 0, 0) }
+fn new(toks: List[lex.Tok]) -> Cur { Cur(toks, 0, 0) }
 
-pub fn peek_at(c: Cur, k: usize) -> lex.Tok {
+fn peek_at(c: Cur, k: usize) -> lex.Tok {
     let n = c.toks.len()
     if n == 0 { return lex.Tok(lex.T_EOF, String.from(""), 0, 0) }
     let j = c.i + k
     if j < n { c.toks[j] } else { c.toks[n - 1] }
 }
 
-pub fn peek(c: Cur) -> lex.Tok { peek_at(c, 0) }
+fn peek(c: Cur) -> lex.Tok { peek_at(c, 0) }
 
-pub fn at_end(c: Cur) -> bool { peek(c).kind == lex.T_EOF }
+fn at_end(c: Cur) -> bool { peek(c).kind == lex.T_EOF }
 
-pub fn pos(c: Cur) -> usize { peek(c).pos }
+fn pos(c: Cur) -> usize { peek(c).pos }
 
 /// Moves past the current token (never past the final EOF).
-pub fn bump(inout c: Cur) {
+fn bump(inout c: Cur) {
     if c.i + 1 < c.toks.len() { c.i += 1 }
 }
 
-fn word_is(t: lex.Tok, kw: str) -> bool { t.kind == lex.T_WORD && t.text == String.from(kw) }
-fn op_is(t: lex.Tok, op: str) -> bool { t.kind == lex.T_OP && t.text == String.from(op) }
+private fn word_is(t: lex.Tok, kw: str) -> bool { t.kind == lex.T_WORD && t.text == String.from(kw) }
+private fn op_is(t: lex.Tok, op: str) -> bool { t.kind == lex.T_OP && t.text == String.from(op) }
 
-pub fn is_word(c: Cur, kw: str) -> bool { word_is(peek(c), kw) }
-pub fn is_word_at(c: Cur, k: usize, kw: str) -> bool { word_is(peek_at(c, k), kw) }
-pub fn is_op(c: Cur, op: str) -> bool { op_is(peek(c), op) }
-pub fn is_op_at(c: Cur, k: usize, op: str) -> bool { op_is(peek_at(c, k), op) }
+fn is_word(c: Cur, kw: str) -> bool { word_is(peek(c), kw) }
+fn is_word_at(c: Cur, k: usize, kw: str) -> bool { word_is(peek_at(c, k), kw) }
+fn is_op(c: Cur, op: str) -> bool { op_is(peek(c), op) }
+fn is_op_at(c: Cur, k: usize, op: str) -> bool { op_is(peek_at(c, k), op) }
 
-pub fn eat_word(inout c: Cur, kw: str) -> bool {
+fn eat_word(inout c: Cur, kw: str) -> bool {
     if is_word(c, kw) {
         bump(inout c)
         return true
@@ -47,7 +47,7 @@ pub fn eat_word(inout c: Cur, kw: str) -> bool {
     false
 }
 
-pub fn eat_op(inout c: Cur, op: str) -> bool {
+fn eat_op(inout c: Cur, op: str) -> bool {
     if is_op(c, op) {
         bump(inout c)
         return true
@@ -56,7 +56,7 @@ pub fn eat_op(inout c: Cur, op: str) -> bool {
 }
 
 /// An error at the current token: `<msg>, found <token>`.
-pub fn fail(c: Cur, msg: String) -> sql.Error {
+fn fail(c: Cur, msg: String) -> sql.Error {
     let t = peek(c)
     let mut m = msg.copy()
     m.push_str(", found ")
@@ -64,7 +64,7 @@ pub fn fail(c: Cur, msg: String) -> sql.Error {
     sql.error(m, t.pos)
 }
 
-pub fn expect_word(inout c: Cur, kw: str) -> Result[(), sql.Error] {
+fn expect_word(inout c: Cur, kw: str) -> Result[(), sql.Error] {
     if eat_word(inout c, kw) { return Ok(()) }
     let mut m = String.from("expected `")
     m.push_str(kw)
@@ -72,7 +72,7 @@ pub fn expect_word(inout c: Cur, kw: str) -> Result[(), sql.Error] {
     Err(fail(c, m))
 }
 
-pub fn expect_op(inout c: Cur, op: str) -> Result[(), sql.Error] {
+fn expect_op(inout c: Cur, op: str) -> Result[(), sql.Error] {
     if eat_op(inout c, op) { return Ok(()) }
     let mut m = String.from("expected `")
     m.push_str(op)
@@ -82,7 +82,7 @@ pub fn expect_op(inout c: Cur, op: str) -> Result[(), sql.Error] {
 
 /// Words that cannot be a name without quotes (PostgreSQL's reserved keywords, the ones that
 /// matter for telling a name from the clause that follows it).
-pub fn reserved(w: String) -> bool {
+fn reserved(w: String) -> bool {
     let words = List["all", "analyse", "analyze", "and", "any", "array", "as", "asc", "asymmetric", "both", "case", "cast", "check", "collate", "column", "constraint", "create", "current_catalog", "current_date", "current_role", "current_time", "current_timestamp", "current_user", "default", "deferrable", "desc", "distinct", "do", "else", "end", "except", "false", "fetch", "for", "foreign", "from", "grant", "group", "having", "in", "initially", "intersect", "into", "lateral", "leading", "limit", "localtime", "localtimestamp", "not", "null", "offset", "on", "only", "or", "order", "placing", "primary", "references", "returning", "select", "session_user", "some", "symmetric", "table", "then", "to", "trailing", "true", "union", "unique", "user", "using", "variadic", "when", "where", "window", "with"]
     for x in words {
         if w == String.from(x) { return true }
@@ -91,7 +91,7 @@ pub fn reserved(w: String) -> bool {
 }
 
 /// Words that may follow a table or column and must not be taken as its alias.
-pub fn alias_stop(w: String) -> bool {
+fn alias_stop(w: String) -> bool {
     if reserved(w.copy()) { return true }
     let words = List["join", "inner", "left", "right", "full", "cross", "natural", "outer", "set", "values", "returning", "window", "over", "filter", "within", "tablesample"]
     for x in words {
@@ -101,7 +101,7 @@ pub fn alias_stop(w: String) -> bool {
 }
 
 /// A name: an unquoted word that is not reserved, or a quoted identifier.
-pub fn name(inout c: Cur) -> Result[String, sql.Error] {
+fn name(inout c: Cur) -> Result[String, sql.Error] {
     let t = peek(c)
     if t.kind == lex.T_QUOTED {
         bump(inout c)
@@ -115,7 +115,7 @@ pub fn name(inout c: Cur) -> Result[String, sql.Error] {
 }
 
 /// A name that may be a reserved word (after a dot, or as a column alias after `AS`).
-pub fn any_name(inout c: Cur) -> Result[String, sql.Error] {
+fn any_name(inout c: Cur) -> Result[String, sql.Error] {
     let t = peek(c)
     if t.kind == lex.T_QUOTED || t.kind == lex.T_WORD {
         bump(inout c)
@@ -126,7 +126,7 @@ pub fn any_name(inout c: Cur) -> Result[String, sql.Error] {
 
 /// A possibly qualified name: `name`, `schema.name`. The `public` and `pg_catalog` schemas are dropped;
 /// another schema is kept (`app.users`). More than two parts is an error.
-pub fn qname(inout c: Cur) -> Result[String, sql.Error] {
+fn qname(inout c: Cur) -> Result[String, sql.Error] {
     let first = name(inout c)?
     if !is_op(c, ".") { return Ok(first) }
     bump(inout c)
@@ -140,7 +140,7 @@ pub fn qname(inout c: Cur) -> Result[String, sql.Error] {
 }
 
 /// Skips a parenthesized group: expects `(`, goes past the matching `)`.
-pub fn skip_parens(inout c: Cur) -> Result[(), sql.Error] {
+fn skip_parens(inout c: Cur) -> Result[(), sql.Error] {
     expect_op(inout c, "(")?
     let mut depth: i32 = 1
     while !at_end(c) {
@@ -163,7 +163,7 @@ pub fn skip_parens(inout c: Cur) -> Result[(), sql.Error] {
 }
 
 /// `( name, name, ... )`.
-pub fn name_list(inout c: Cur) -> Result[List[String], sql.Error] {
+fn name_list(inout c: Cur) -> Result[List[String], sql.Error] {
     expect_op(inout c, "(")?
     let mut out: List[String] = List.new()
     out.push(any_name(inout c)?)
@@ -172,7 +172,7 @@ pub fn name_list(inout c: Cur) -> Result[List[String], sql.Error] {
     Ok(out)
 }
 
-pub fn enter(inout c: Cur) -> Result[(), sql.Error] {
+fn enter(inout c: Cur) -> Result[(), sql.Error] {
     c.depth += 1
     if c.depth > MAX_DEPTH {
         return Err(sql.error(String.from("the statement is nested too deeply"), pos(c)))
@@ -180,13 +180,13 @@ pub fn enter(inout c: Cur) -> Result[(), sql.Error] {
     Ok(())
 }
 
-pub fn leave(inout c: Cur) {
+fn leave(inout c: Cur) {
     if c.depth > 0 { c.depth -= 1 }
 }
 
 /// Skips tokens up to, not including, the `,` or `)` that ends the current item at nesting depth 0
 /// (or the end of the statement); parentheses and brackets inside are skipped balanced.
-pub fn skip_item(inout c: Cur, stop_words: List[str]) -> Result[(), sql.Error] {
+fn skip_item(inout c: Cur, stop_words: List[str]) -> Result[(), sql.Error] {
     let mut depth: i32 = 0
     while !at_end(c) {
         let t = peek(c)

@@ -8,18 +8,18 @@
 import std.strings
 import postgres
 
-fn s(x: str) -> String { String.from(x) }
+private fn s(x: str) -> String { String.from(x) }
 
-fn bad(msg: str) -> postgres.Error { postgres.fail(postgres.Usage, msg) }
+private fn bad(msg: str) -> postgres.Error { postgres.fail(postgres.Usage, msg) }
 
-fn decode(t: String) -> Result[String, postgres.Error] {
+private fn decode(t: String) -> Result[String, postgres.Error] {
     match postgres.percent_decode(t) {
         Some(d) => Ok(d)
         None => Err(bad("the URL has a bad %-escape"))
     }
 }
 
-pub fn parse(url: String) -> Result[postgres.Config, postgres.Error] {
+fn parse(url: String) -> Result[postgres.Config, postgres.Error] {
     let mut rest = s("")
     if strings.starts_with(url.copy(), "postgres://") {
         rest = url.slice(11, url.len())

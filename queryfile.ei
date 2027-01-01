@@ -20,7 +20,7 @@ import sql.lex
 import sql.parse
 import sql.schema
 
-pub type Query = {
+type Query = {
     name: String,
     kind: String,
     /// The statement with every `:name` replaced by `$n`, without the final `;`.
@@ -33,11 +33,11 @@ pub type Query = {
     doc: List[String]
 }
 
-fn s(x: str) -> String { String.from(x) }
+private fn s(x: str) -> String { String.from(x) }
 
-fn is_kind(k: String) -> bool { k == s("one") || k == s("opt") || k == s("many") || k == s("exec") }
+private fn is_kind(k: String) -> bool { k == s("one") || k == s("opt") || k == s("many") || k == s("exec") }
 
-fn ident_ok(n: String) -> bool {
+private fn ident_ok(n: String) -> bool {
     if n.len() == 0 || n.len() > 60 { return false }
     for i in 0..n.len() {
         let b = n.byte(i)
@@ -49,7 +49,7 @@ fn ident_ok(n: String) -> bool {
     true
 }
 
-fn trim(t: String) -> String {
+private fn trim(t: String) -> String {
     let mut a: usize = 0
     let mut b = t.len()
     while a < b && (t.byte(a) == 32 || t.byte(a) == 9 || t.byte(a) == 13) { a += 1 }
@@ -58,7 +58,7 @@ fn trim(t: String) -> String {
 }
 
 /// The words of an annotation comment, or None when the comment is not one.
-fn annotation(text: String) -> Option[List[String]] {
+private fn annotation(text: String) -> Option[List[String]] {
     let t = trim(text)
     if !(t.len() >= 5 && t.slice(0, 5) == s("name:")) { return None }
     let rest = t.slice(5, t.len())
@@ -78,7 +78,7 @@ fn annotation(text: String) -> Option[List[String]] {
 }
 
 /// Reads the queries of `src`.
-pub fn parse_file(src: String) -> Result[List[Query], sql.Error] {
+fn parse_file(src: String) -> Result[List[Query], sql.Error] {
     let toks = lex.lex_with_comments(src.copy())?
     let mut out: List[Query] = List.new()
     let mut i: usize = 0
@@ -137,7 +137,7 @@ pub fn parse_file(src: String) -> Result[List[Query], sql.Error] {
     Ok(out)
 }
 
-fn build(src: String, name: String, kind: String, apos: usize, stmt: List[lex.Tok], end_pos: usize, doc: List[String]) -> Result[Query, sql.Error] {
+private fn build(src: String, name: String, kind: String, apos: usize, stmt: List[lex.Tok], end_pos: usize, doc: List[String]) -> Result[Query, sql.Error] {
     let mut named: List[String] = List.new()
     let mut positional = false
     let mut max_pos: i32 = 0
@@ -200,7 +200,7 @@ fn build(src: String, name: String, kind: String, apos: usize, stmt: List[lex.To
     Ok(Query(name, kind, text, toks, names, apos, doc))
 }
 
-fn parse_num(t: String) -> i32 {
+private fn parse_num(t: String) -> i32 {
     if t.len() == 0 || t.len() > 5 { return 99999 }
     let mut v: i32 = 0
     for i in 0..t.len() { v = v * 10 + ((t.byte(i) - 48) as i32) }
@@ -208,7 +208,7 @@ fn parse_num(t: String) -> i32 {
 }
 
 /// Checks one query of a file against the schema; the `Info` has the parameters in order.
-pub fn check_query(sch: schema.Schema, q: Query) -> Result[check.Info, sql.Error] {
+fn check_query(sch: schema.Schema, q: Query) -> Result[check.Info, sql.Error] {
     let st = parse.statement(q.toks.copy())?
     let info = check.check(sch, st)?
     if info.params.len() != q.param_names.len() && q.param_names.len() > 0 {

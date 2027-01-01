@@ -10,42 +10,42 @@ import sql
 import sql.parse
 import sql.schema
 
-pub const K_SELECT: u8 = 1
-pub const K_INSERT: u8 = 2
-pub const K_UPDATE: u8 = 3
-pub const K_DELETE: u8 = 4
+const K_SELECT: u8 = 1
+const K_INSERT: u8 = 2
+const K_UPDATE: u8 = 3
+const K_DELETE: u8 = 4
 
 /// A parameter `$index`: its canonical type, whether it is an array, and whether NULL may be passed
 /// (when it is assigned to a nullable column).
-pub type ParamInfo = { index: i32, ty: String, array: bool, nullable: bool, bound: bool }
+type ParamInfo = { index: i32, ty: String, array: bool, nullable: bool, bound: bool }
 
 /// A result column.
-pub type OutCol = { name: String, ty: String, array: bool, nullable: bool }
+type OutCol = { name: String, ty: String, array: bool, nullable: bool }
 
-pub type Info = { kind: u8, params: List[ParamInfo], cols: List[OutCol] }
+type Info = { kind: u8, params: List[ParamInfo], cols: List[OutCol] }
 
 /// The type of an expression: `ty` is "" while unknown (a NULL, an untyped parameter); `lit` marks a
 /// string literal (which converts to any type); `param` is the parameter number when the expression is
 /// exactly a parameter.
-type Ty = { ty: String, array: bool, nullable: bool, lit: bool, param: i32 }
+private type Ty = { ty: String, array: bool, nullable: bool, lit: bool, param: i32 }
 
-type Source = { alias: String, table: String, cols: List[schema.Column], nullable: bool }
+private type Source = { alias: String, table: String, cols: List[schema.Column], nullable: bool }
 
-type Ctx = { sch: schema.Schema, sources: List[Source], params: List[ParamInfo], aliases: List[String] }
+private type Ctx = { sch: schema.Schema, sources: List[Source], params: List[ParamInfo], aliases: List[String] }
 
-fn s(x: str) -> String { String.from(x) }
+private fn s(x: str) -> String { String.from(x) }
 
-fn ty(name: str, nullable: bool) -> Ty { Ty(s(name), false, nullable, false, 0) }
+private fn ty(name: str, nullable: bool) -> Ty { Ty(s(name), false, nullable, false, 0) }
 
-fn unknown() -> Ty { Ty(s(""), false, true, false, 0) }
+private fn unknown() -> Ty { Ty(s(""), false, true, false, 0) }
 
-fn is_unknown(t: Ty) -> bool { t.ty.len() == 0 }
+private fn is_unknown(t: Ty) -> bool { t.ty.len() == 0 }
 
-const MAX_PARAMS: i32 = 1000
+private const MAX_PARAMS: i32 = 1000
 
-fn err(msg: String, at: usize) -> sql.Error { sql.error(msg, at) }
+private fn err(msg: String, at: usize) -> sql.Error { sql.error(msg, at) }
 
-fn msg3(a: str, b: String, c: str) -> String {
+private fn msg3(a: str, b: String, c: str) -> String {
     let mut m = s(a)
     m.append(b)
     m.push_str(c)
@@ -54,7 +54,7 @@ fn msg3(a: str, b: String, c: str) -> String {
 
 // ---------------------------------------------------------------------------------- parameters
 
-fn ensure_param(inout ctx: Ctx, n: i32, at: usize) -> Result[(), sql.Error] {
+private fn ensure_param(inout ctx: Ctx, n: i32, at: usize) -> Result[(), sql.Error] {
     if n < 1 || n > MAX_PARAMS { return Err(err(msg3("parameter number $", String.from_int(n as i64), " is out of range (1 to 1000)"), at)) }
     while (ctx.params.len() as i32) < n {
         let i = ctx.params.len() as i32 + 1
@@ -63,7 +63,7 @@ fn ensure_param(inout ctx: Ctx, n: i32, at: usize) -> Result[(), sql.Error] {
     Ok(())
 }
 
-fn numeric_rank(t: String) -> i32 {
+private fn numeric_rank(t: String) -> i32 {
     if t == s("int2") { return 1 }
     if t == s("int4") { return 2 }
     if t == s("int8") { return 3 }
@@ -73,7 +73,7 @@ fn numeric_rank(t: String) -> i32 {
     0
 }
 
-fn class_of(t: String) -> i32 {
+private fn class_of(t: String) -> i32 {
     if numeric_rank(t.copy()) > 0 || t == s("oid") { return 1 }
     if t == s("text") { return 2 }
     if t == s("bool") { return 3 }
@@ -90,7 +90,7 @@ fn class_of(t: String) -> i32 {
 
 /// Whether values of the two types can be compared or assigned (PostgreSQL has an operator or an
 /// implicit conversion for them). Enums only with the same enum (or a literal).
-fn compatible(a: Ty, b: Ty) -> bool {
+private fn compatible(a: Ty, b: Ty) -> bool {
     if is_unknown(a.copy()) || is_unknown(b.copy()) { return true }
     if a.lit || b.lit { return true }
     if a.array != b.array { return false }
@@ -100,13 +100,13 @@ fn compatible(a: Ty, b: Ty) -> bool {
     ca != 0 && ca == cb
 }
 
-fn show_ty(t: Ty) -> String {
+private fn show_ty(t: Ty) -> String {
     if is_unknown(t.copy()) { return s("unknown") }
     schema.type_text(t.ty.copy(), t.array)
 }
 
 /// Binds parameter `n` to `t`; a second binding must agree (integers widen).
-fn bind(inout ctx: Ctx, n: i32, t: Ty, nullable: bool, at: usize) -> Result[(), sql.Error] {
+private fn bind(inout ctx: Ctx, n: i32, t: Ty, nullable: bool, at: usize) -> Result[(), sql.Error] {
     ensure_param(inout ctx, n, at)?
     if is_unknown(t.copy()) { return Ok(()) }
     let i = (n - 1) as usize
@@ -146,7 +146,7 @@ fn bind(inout ctx: Ctx, n: i32, t: Ty, nullable: bool, at: usize) -> Result[(), 
 }
 
 /// If `e` (inferred as `t`) is a bare parameter without a type, gives it `to`.
-fn bind_if_param(inout ctx: Ctx, t: Ty, to: Ty, nullable: bool, at: usize) -> Result[Ty, sql.Error] {
+private fn bind_if_param(inout ctx: Ctx, t: Ty, to: Ty, nullable: bool, at: usize) -> Result[Ty, sql.Error] {
     if t.param > 0 && !is_unknown(to.copy()) && !to.lit {
         bind(inout ctx, t.param, to.copy(), nullable, at)?
         let mut r = to.copy()
@@ -160,7 +160,7 @@ fn bind_if_param(inout ctx: Ctx, t: Ty, to: Ty, nullable: bool, at: usize) -> Re
 
 // ---------------------------------------------------------------------------------- scopes
 
-fn source_of_table(sch: schema.Schema, table: String, alias: String, nullable: bool, at: usize) -> Result[Source, sql.Error] {
+private fn source_of_table(sch: schema.Schema, table: String, alias: String, nullable: bool, at: usize) -> Result[Source, sql.Error] {
     match schema.find_table(sch.copy(), table.copy()) {
         Some(i) => Ok(Source(alias, table, sch.tables[i].columns.copy(), nullable))
         None => {
@@ -175,14 +175,14 @@ fn source_of_table(sch: schema.Schema, table: String, alias: String, nullable: b
     }
 }
 
-fn table_names(sch: schema.Schema) -> List[String] {
+private fn table_names(sch: schema.Schema) -> List[String] {
     let mut out: List[String] = List.new()
     for t in sch.tables { out.push(t.name.copy()) }
     out
 }
 
 /// Levenshtein distance, capped.
-fn distance(a: String, b: String) -> usize {
+private fn distance(a: String, b: String) -> usize {
     if a.len() > 40 || b.len() > 40 { return 100 }
     let mut prev: List[usize] = List.new()
     for j in 0..(b.len() + 1) { prev.push(j) }
@@ -201,7 +201,7 @@ fn distance(a: String, b: String) -> usize {
     prev[b.len()]
 }
 
-fn similar_hint(name: String, candidates: List[String]) -> String {
+private fn similar_hint(name: String, candidates: List[String]) -> String {
     let mut best = s("")
     let mut best_d: usize = 3
     for cnd in candidates {
@@ -215,9 +215,9 @@ fn similar_hint(name: String, candidates: List[String]) -> String {
     msg3("; did you mean \"", best, "\"?")
 }
 
-fn nullable_col(c: schema.Column, src_nullable: bool) -> bool { src_nullable || !(c.not_null || c.pk) }
+private fn nullable_col(c: schema.Column, src_nullable: bool) -> bool { src_nullable || !(c.not_null || c.pk) }
 
-fn col_ty(c: schema.Column, src_nullable: bool, at: usize, sch: schema.Schema) -> Result[Ty, sql.Error] {
+private fn col_ty(c: schema.Column, src_nullable: bool, at: usize, sch: schema.Schema) -> Result[Ty, sql.Error] {
     if !schema.is_builtin(c.ty.copy()) && schema.find_enum(sch, c.ty.copy()).is_none() {
         let mut m = s("column \"")
         m.append(c.name.copy())
@@ -229,7 +229,7 @@ fn col_ty(c: schema.Column, src_nullable: bool, at: usize, sch: schema.Schema) -
     Ok(Ty(c.ty.copy(), c.array, nullable_col(c.copy(), src_nullable), false, 0))
 }
 
-fn lookup(ctx: Ctx, qual: String, name: String, at: usize) -> Result[Ty, sql.Error] {
+private fn lookup(ctx: Ctx, qual: String, name: String, at: usize) -> Result[Ty, sql.Error] {
     let mut found: Option[Ty] = None
     let mut count = 0
     let mut si: usize = 0
@@ -279,7 +279,7 @@ fn lookup(ctx: Ctx, qual: String, name: String, at: usize) -> Result[Ty, sql.Err
 
 // ---------------------------------------------------------------------------------- types of operators
 
-fn promote(a: String, b: String) -> String {
+private fn promote(a: String, b: String) -> String {
     if a == s("float8") || b == s("float8") { return s("float8") }
     if a == s("float4") || b == s("float4") {
         if a == b { return s("float4") }
@@ -290,9 +290,9 @@ fn promote(a: String, b: String) -> String {
     b
 }
 
-fn is_temporal3(t: String) -> bool { t == s("date") || t == s("timestamp") || t == s("timestamptz") }
+private fn is_temporal3(t: String) -> bool { t == s("date") || t == s("timestamp") || t == s("timestamptz") }
 
-fn no_operator(op: String, a: Ty, b: Ty, at: usize) -> sql.Error {
+private fn no_operator(op: String, a: Ty, b: Ty, at: usize) -> sql.Error {
     let mut m = s("operator does not exist: ")
     m.append(show_ty(a))
     m.push_str(" ")
@@ -302,7 +302,7 @@ fn no_operator(op: String, a: Ty, b: Ty, at: usize) -> sql.Error {
     err(m, at)
 }
 
-fn arith(op: String, a: Ty, b: Ty, at: usize) -> Result[Ty, sql.Error] {
+private fn arith(op: String, a: Ty, b: Ty, at: usize) -> Result[Ty, sql.Error] {
     let nl = a.nullable || b.nullable
     if a.ty == s("") || b.ty == s("") {
         let known = if a.ty == s("") { b.copy() } else { a.copy() }
@@ -337,11 +337,11 @@ fn arith(op: String, a: Ty, b: Ty, at: usize) -> Result[Ty, sql.Error] {
     Err(no_operator(op, a, b, at))
 }
 
-fn ty_s(name: String, nullable: bool) -> Ty { Ty(name, false, nullable, false, 0) }
+private fn ty_s(name: String, nullable: bool) -> Ty { Ty(name, false, nullable, false, 0) }
 
 /// The common type of the branches of a CASE, COALESCE, GREATEST or an array: the first known type,
 /// numbers promoted; a literal gives way to any other type.
-fn unify(a: Ty, b: Ty, at: usize) -> Result[Ty, sql.Error] {
+private fn unify(a: Ty, b: Ty, at: usize) -> Result[Ty, sql.Error] {
     if is_unknown(a.copy()) { return Ok(b) }
     if is_unknown(b.copy()) { return Ok(a) }
     if a.lit && !b.lit { return Ok(b) }
@@ -372,14 +372,14 @@ fn unify(a: Ty, b: Ty, at: usize) -> Result[Ty, sql.Error] {
 
 // ---------------------------------------------------------------------------------- expressions
 
-fn int_literal_type(digits: String) -> String {
+private fn int_literal_type(digits: String) -> String {
     if digits.len() <= 9 { return s("int4") }
     if digits.len() <= 18 { return s("int8") }
     if digits.len() == 19 && digits <= s("9223372036854775807") { return s("int8") }
     s("numeric")
 }
 
-fn infer(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
+private fn infer(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
     let k = n.kind
     if k == parse.N_COL { return lookup(ctx.copy(), n.qual.copy(), n.name.copy(), n.pos) }
     if k == parse.N_INT { return Ok(ty_s(int_literal_type(n.name.copy()), false)) }
@@ -502,7 +502,7 @@ fn infer(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
     Err(err(s("internal: unknown expression kind"), n.pos))
 }
 
-fn strings_parse(t: String) -> Option[i32] {
+private fn strings_parse(t: String) -> Option[i32] {
     if t.len() == 0 || t.len() > 9 { return None }
     let mut v: i32 = 0
     for i in 0..t.len() {
@@ -513,7 +513,7 @@ fn strings_parse(t: String) -> Option[i32] {
     Some(v)
 }
 
-fn castable(from: Ty, to: Ty) -> bool {
+private fn castable(from: Ty, to: Ty) -> bool {
     if from.array != to.array { return false }
     if from.ty == to.ty { return true }
     // anything converts to and from text by an explicit cast
@@ -529,7 +529,7 @@ fn castable(from: Ty, to: Ty) -> bool {
     false
 }
 
-fn infer_bin(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
+private fn infer_bin(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
     let op = n.name.copy()
     let a = infer(inout ctx, n.kids[0].copy())?
     let b = infer(inout ctx, n.kids[1].copy())?
@@ -640,13 +640,13 @@ fn infer_bin(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
     Err(sql.unsupported(msg3("the operator `", op, "`"), n.pos))
 }
 
-fn strings_ends(t: String, suffix: str) -> bool {
+private fn strings_ends(t: String, suffix: str) -> bool {
     let sf = s(suffix)
     if sf.len() > t.len() { return false }
     t.slice(t.len() - sf.len(), t.len()) == sf
 }
 
-fn infer_case(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
+private fn infer_case(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
     let has_else = n.name == s("else")
     let mut results: List[Ty] = List.new()
     let mut i: usize = 0
@@ -675,7 +675,7 @@ fn infer_case(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
 /// the polymorphic arguments), `any`, `arr`; a trailing `?` is optional and `...` repeats the last.
 /// Result: a type name, `T`, `arrT`, `elem`, `sum`, `avg`. Nullability: `strict` (NULL in, NULL out),
 /// `never`, `always`, `coalesce` (null only when every argument is).
-fn functions() -> List[(String, String, String, String)] {
+private fn functions() -> List[(String, String, String, String)] {
     let raw = List[
         ("count", "any", "int8", "never"),
         ("sum", "T", "sum", "always"), ("avg", "T", "avg", "always"), ("min", "T", "T", "always"), ("max", "T", "T", "always"),
@@ -720,11 +720,11 @@ fn functions() -> List[(String, String, String, String)] {
     out
 }
 
-fn is_aggregate(name: String) -> bool {
+private fn is_aggregate(name: String) -> bool {
     name == s("count") || name == s("sum") || name == s("avg") || name == s("min") || name == s("max") || name == s("array_agg") || name == s("string_agg") || name == s("bool_and") || name == s("bool_or") || name == s("every") || name == s("json_agg") || name == s("jsonb_agg")
 }
 
-fn spec_args(spec: String) -> List[String] {
+private fn spec_args(spec: String) -> List[String] {
     let mut out: List[String] = List.new()
     let mut cur = s("")
     for i in 0..spec.len() {
@@ -740,7 +740,7 @@ fn spec_args(spec: String) -> List[String] {
     out
 }
 
-fn infer_func(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
+private fn infer_func(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
     let name = n.name.copy()
     let mut found: Option[(String, String, String, String)] = None
     for f in functions() {
@@ -873,7 +873,7 @@ fn infer_func(inout ctx: Ctx, n: parse.Node) -> Result[Ty, sql.Error] {
 
 /// The column name PostgreSQL gives an expression in a select list: the column, the function, the
 /// type of a cast of something else, `?column?` for the rest.
-fn figure_name(n: parse.Node) -> String {
+private fn figure_name(n: parse.Node) -> String {
     let k = n.kind
     if k == parse.N_COL { return n.name.copy() }
     if k == parse.N_FUNC { return n.name.copy() }
@@ -890,14 +890,14 @@ fn figure_name(n: parse.Node) -> String {
 }
 
 /// The name of the expression when it is a column or a function (PostgreSQL's strength 2), else "".
-fn figure_name_strength(n: parse.Node) -> String {
+private fn figure_name_strength(n: parse.Node) -> String {
     let k = n.kind
     if k == parse.N_COL || k == parse.N_FUNC || k == parse.N_CASE || k == parse.N_ARRAY { return figure_name(n) }
     if k == parse.N_CAST || k == parse.N_INDEX { return figure_name(n) }
     s("")
 }
 
-fn out_of(name: String, t: Ty, n: parse.Node) -> Result[OutCol, sql.Error] {
+private fn out_of(name: String, t: Ty, n: parse.Node) -> Result[OutCol, sql.Error] {
     let mut r = t.copy()
     if r.param > 0 && is_unknown(r.copy()) {
         return Err(err(msg3("could not determine the type of parameter $", r.param.to_string(), " in the select list; add a cast"), n.pos))
@@ -908,7 +908,7 @@ fn out_of(name: String, t: Ty, n: parse.Node) -> Result[OutCol, sql.Error] {
     Ok(OutCol(name, r.ty.copy(), r.array, r.nullable))
 }
 
-fn expand_items(inout ctx: Ctx, items: List[parse.SelItem], using_joins: bool) -> Result[List[OutCol], sql.Error] {
+private fn expand_items(inout ctx: Ctx, items: List[parse.SelItem], using_joins: bool) -> Result[List[OutCol], sql.Error] {
     let mut cols: List[OutCol] = List.new()
     for it in items {
         if it.expr.kind == parse.N_STAR {
@@ -934,7 +934,7 @@ fn expand_items(inout ctx: Ctx, items: List[parse.SelItem], using_joins: bool) -
     Ok(cols)
 }
 
-fn expect_bool(inout ctx: Ctx, e: parse.Node, what: str) -> Result[(), sql.Error] {
+private fn expect_bool(inout ctx: Ctx, e: parse.Node, what: str) -> Result[(), sql.Error] {
     let t = infer(inout ctx, e.copy())?
     if t.param > 0 && is_unknown(t.copy()) {
         bind(inout ctx, t.param, ty("bool", false), false, e.pos)?
@@ -950,7 +950,7 @@ fn expect_bool(inout ctx: Ctx, e: parse.Node, what: str) -> Result[(), sql.Error
     Ok(())
 }
 
-fn expect_integer(inout ctx: Ctx, e: parse.Node, what: str) -> Result[(), sql.Error] {
+private fn expect_integer(inout ctx: Ctx, e: parse.Node, what: str) -> Result[(), sql.Error] {
     let t = infer(inout ctx, e.copy())?
     if t.param > 0 && is_unknown(t.copy()) {
         bind(inout ctx, t.param, ty("int8", false), false, e.pos)?
@@ -966,7 +966,7 @@ fn expect_integer(inout ctx: Ctx, e: parse.Node, what: str) -> Result[(), sql.Er
     Ok(())
 }
 
-fn add_source(inout ctx: Ctx, src: Source, at: usize) -> Result[(), sql.Error] {
+private fn add_source(inout ctx: Ctx, src: Source, at: usize) -> Result[(), sql.Error] {
     for o in ctx.sources.copy() {
         if o.alias == src.alias { return Err(err(msg3("table name \"", src.alias.copy(), "\" specified more than once"), at)) }
     }
@@ -974,7 +974,7 @@ fn add_source(inout ctx: Ctx, src: Source, at: usize) -> Result[(), sql.Error] {
     Ok(())
 }
 
-fn finish_params(ctx: Ctx, at: usize) -> Result[List[ParamInfo], sql.Error] {
+private fn finish_params(ctx: Ctx, at: usize) -> Result[List[ParamInfo], sql.Error] {
     for p in ctx.params.copy() {
         if !p.bound {
             let mut m = s("could not determine the type of parameter $")
@@ -988,7 +988,7 @@ fn finish_params(ctx: Ctx, at: usize) -> Result[List[ParamInfo], sql.Error] {
     Ok(ctx.params)
 }
 
-fn check_select(inout ctx: Ctx, q: parse.Select) -> Result[Info, sql.Error] {
+private fn check_select(inout ctx: Ctx, q: parse.Select) -> Result[Info, sql.Error] {
     let mut using_joins = false
     for fi in q.from.copy() {
         let src_nullable = fi.join == parse.J_LEFT || fi.join == parse.J_FULL
@@ -1038,7 +1038,7 @@ fn check_select(inout ctx: Ctx, q: parse.Select) -> Result[Info, sql.Error] {
     Ok(Info(K_SELECT, params, cols))
 }
 
-fn target_column(t: schema.Table, name: String, at: usize) -> Result[usize, sql.Error] {
+private fn target_column(t: schema.Table, name: String, at: usize) -> Result[usize, sql.Error] {
     match schema.find_column(t.copy(), name.copy()) {
         Some(i) => Ok(i)
         None => {
@@ -1057,7 +1057,7 @@ fn target_column(t: schema.Table, name: String, at: usize) -> Result[usize, sql.
 
 /// Checks `value` as the value for column `col`: binds a parameter to the column's type (NULL allowed
 /// where the column allows it) and checks that the types fit.
-fn check_assign(inout ctx: Ctx, col: schema.Column, value: parse.Node, at: usize) -> Result[(), sql.Error] {
+private fn check_assign(inout ctx: Ctx, col: schema.Column, value: parse.Node, at: usize) -> Result[(), sql.Error] {
     if value.kind == parse.N_DEFAULT { return Ok(()) }
     let t = infer(inout ctx, value.copy())?
     let col_t = Ty(col.ty.copy(), col.array, false, false, 0)
@@ -1081,7 +1081,7 @@ fn check_assign(inout ctx: Ctx, col: schema.Column, value: parse.Node, at: usize
     Ok(())
 }
 
-fn assign_error(col: schema.Column, t: Ty, at: usize) -> sql.Error {
+private fn assign_error(col: schema.Column, t: Ty, at: usize) -> sql.Error {
     let mut m = s("column \"")
     m.append(col.name.copy())
     m.push_str("\" is of type ")
@@ -1091,12 +1091,12 @@ fn assign_error(col: schema.Column, t: Ty, at: usize) -> sql.Error {
     err(m, at)
 }
 
-fn returning_cols(inout ctx: Ctx, items: List[parse.SelItem]) -> Result[List[OutCol], sql.Error] {
+private fn returning_cols(inout ctx: Ctx, items: List[parse.SelItem]) -> Result[List[OutCol], sql.Error] {
     if items.len() == 0 { return Ok(List.new()) }
     expand_items(inout ctx, items, false)
 }
 
-fn check_insert(inout ctx: Ctx, q: parse.Insert) -> Result[Info, sql.Error] {
+private fn check_insert(inout ctx: Ctx, q: parse.Insert) -> Result[Info, sql.Error] {
     let src = source_of_table(ctx.sch.copy(), q.table.copy(), q.table.copy(), false, q.pos)?
     add_source(inout ctx, src, q.pos)?
     let ti = schema.find_table(ctx.sch.copy(), q.table.copy()).unwrap()
@@ -1153,7 +1153,7 @@ fn check_insert(inout ctx: Ctx, q: parse.Insert) -> Result[Info, sql.Error] {
     Ok(Info(K_INSERT, params, cols))
 }
 
-fn check_update(inout ctx: Ctx, q: parse.Update) -> Result[Info, sql.Error] {
+private fn check_update(inout ctx: Ctx, q: parse.Update) -> Result[Info, sql.Error] {
     let src = source_of_table(ctx.sch.copy(), q.table.copy(), q.alias.copy(), false, q.pos)?
     add_source(inout ctx, src, q.pos)?
     let ti = schema.find_table(ctx.sch.copy(), q.table.copy()).unwrap()
@@ -1168,7 +1168,7 @@ fn check_update(inout ctx: Ctx, q: parse.Update) -> Result[Info, sql.Error] {
     Ok(Info(K_UPDATE, params, cols))
 }
 
-fn check_delete(inout ctx: Ctx, q: parse.Delete) -> Result[Info, sql.Error] {
+private fn check_delete(inout ctx: Ctx, q: parse.Delete) -> Result[Info, sql.Error] {
     let src = source_of_table(ctx.sch.copy(), q.table.copy(), q.alias.copy(), false, q.pos)?
     add_source(inout ctx, src, q.pos)?
     if q.has_where { expect_bool(inout ctx, q.cond.copy(), "WHERE")? }
@@ -1178,7 +1178,7 @@ fn check_delete(inout ctx: Ctx, q: parse.Delete) -> Result[Info, sql.Error] {
 }
 
 /// Checks one parsed statement against the schema.
-pub fn check(sch: schema.Schema, st: parse.Stmt) -> Result[Info, sql.Error] {
+fn check(sch: schema.Schema, st: parse.Stmt) -> Result[Info, sql.Error] {
     let mut ctx = Ctx(sch, List.new(), List.new(), List.new())
     match st {
         parse.Sel(q) => check_select(inout ctx, q)
@@ -1189,13 +1189,13 @@ pub fn check(sch: schema.Schema, st: parse.Stmt) -> Result[Info, sql.Error] {
 }
 
 /// Lexes, parses and checks `text` (with `$n` parameters).
-pub fn check_text(sch: schema.Schema, text: String) -> Result[Info, sql.Error] {
+fn check_text(sch: schema.Schema, text: String) -> Result[Info, sql.Error] {
     let st = parse.parse_text(text)?
     check(sch, st)
 }
 
 /// An `Info` as text:`params: $1 int8, $2 text?` and `columns: id int8, email text?` (`?` is nullable).
-pub fn describe(i: Info) -> String {
+fn describe(i: Info) -> String {
     let mut out = s("params:")
     for p in i.params {
         out.push_str(" $")
@@ -1217,7 +1217,7 @@ pub fn describe(i: Info) -> String {
     out
 }
 
-fn spec_for(specs: List[String], i: usize) -> String {
+private fn spec_for(specs: List[String], i: usize) -> String {
     if i < specs.len() && specs[i] != s("...") { return specs[i].copy() }
     // beyond the list: the last spec repeats when the list ends with `...`
     if specs.len() >= 2 && specs[specs.len() - 1] == s("...") { return specs[specs.len() - 2].copy() }

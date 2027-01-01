@@ -23,28 +23,28 @@ import postgres.codec
 import sql.gen
 import sql.migration
 
-fn s(x: str) -> String { String.from(x) }
+private fn s(x: str) -> String { String.from(x) }
 
-fn usage(msg: String) -> postgres.Error { postgres.error(postgres.Usage, msg) }
+private fn usage(msg: String) -> postgres.Error { postgres.error(postgres.Usage, msg) }
 
-pub type Options = {
+type Options = {
     /// The history table (an unquoted identifier; default `eider_migrations`).
     table: String,
     /// Only compute what would run; execute nothing, write nothing (but the history table is not created either).
     dry_run: bool
 }
 
-pub fn options() -> Options { Options(s("eider_migrations"), false) }
+fn options() -> Options { Options(s("eider_migrations"), false) }
 
 /// What `up` did (or, in a dry run, would do).
-pub type Report = { ran: List[migration.Migration], already: usize, dry_run: bool }
+type Report = { ran: List[migration.Migration], already: usize, dry_run: bool }
 
 /// One line of `status`.
-pub type Item = { version: i64, name: String, state: String, detail: String }
+type Item = { version: i64, name: String, state: String, detail: String }
 
-type Applied = { version: i64, name: String, checksum: String }
+private type Applied = { version: i64, name: String, checksum: String }
 
-fn valid_table(t: String) -> bool {
+private fn valid_table(t: String) -> bool {
     if t.len() == 0 || t.len() > 63 { return false }
     for i in 0..t.len() {
         let b = t.byte(i)
@@ -55,26 +55,26 @@ fn valid_table(t: String) -> bool {
     true
 }
 
-fn lock_key(table: String) -> i64 {
+private fn lock_key(table: String) -> i64 {
     let h = gen.hash64(List[s("eider-sql migrate"), table])
     ((h >> 1) & 9223372036854775807) as i64
 }
 
-fn int_at(rs: postgres.Rows, r: usize, c: usize) -> Result[i64, postgres.Error] {
+private fn int_at(rs: postgres.Rows, r: usize, c: usize) -> Result[i64, postgres.Error] {
     match codec.value(rs, r, c)? {
         postgres.Int(n) => Ok(n)
         _ => Err(usage(s("unexpected column type in the migration history")))
     }
 }
 
-fn text_at(rs: postgres.Rows, r: usize, c: usize) -> Result[String, postgres.Error] {
+private fn text_at(rs: postgres.Rows, r: usize, c: usize) -> Result[String, postgres.Error] {
     match codec.value(rs, r, c)? {
         postgres.Text(t) => Ok(t)
         _ => Err(usage(s("unexpected column type in the migration history")))
     }
 }
 
-fn exists(inout c: client.Conn, table: String, dl: time.Deadline) -> Result[bool, postgres.Error] uses net, io, clock {
+private fn exists(inout c: client.Conn, table: String, dl: time.Deadline) -> Result[bool, postgres.Error] uses net, io, clock {
     let rs = c.query("SELECT to_regclass($1)::text", List[postgres.Text(table)], dl)?
     match codec.value(rs, 0, 0)? {
         postgres.Null => Ok(false)
@@ -82,7 +82,7 @@ fn exists(inout c: client.Conn, table: String, dl: time.Deadline) -> Result[bool
     }
 }
 
-fn read_applied(inout c: client.Conn, table: String, dl: time.Deadline) -> Result[List[Applied], postgres.Error] uses net, io, clock {
+private fn read_applied(inout c: client.Conn, table: String, dl: time.Deadline) -> Result[List[Applied], postgres.Error] uses net, io, clock {
     let mut sqlt = s("SELECT version, name, checksum FROM ")
     sqlt.append(client.quote_ident(table))
     sqlt.push_str(" ORDER BY version")
@@ -98,7 +98,7 @@ fn read_applied(inout c: client.Conn, table: String, dl: time.Deadline) -> Resul
 
 /// Compares the history with the list. The result has one item per migration in the list (state `applied`,
 /// `pending` or `changed`) and one per applied version the list lacks (`missing`).
-fn compare(applied: List[Applied], ms: List[migration.Migration]) -> List[Item] {
+private fn compare(applied: List[Applied], ms: List[migration.Migration]) -> List[Item] {
     let mut items: List[Item] = List.new()
     for m in ms.copy() {
         let mut found = false
@@ -132,7 +132,7 @@ fn compare(applied: List[Applied], ms: List[migration.Migration]) -> List[Item] 
 }
 
 /// Why the history and the list do not fit, or None.
-fn problem(items: List[Item], applied: List[Applied]) -> Option[String] {
+private fn problem(items: List[Item], applied: List[Applied]) -> Option[String] {
     let mut max_applied: i64 = 0
     for a in applied { if a.version > max_applied { max_applied = a.version } }
     for it in items.copy() {
@@ -161,7 +161,7 @@ fn problem(items: List[Item], applied: List[Applied]) -> Option[String] {
 
 /// The state of every migration against the database, without changing anything (no lock; the history table
 /// may not exist yet: everything is pending then).
-pub fn status(inout c: client.Conn, ms: List[migration.Migration], opts: Options, dl: time.Deadline) -> Result[List[Item], postgres.Error] uses net, io, clock {
+fn status(inout c: client.Conn, ms: List[migration.Migration], opts: Options, dl: time.Deadline) -> Result[List[Item], postgres.Error] uses net, io, clock {
     if !valid_table(opts.table.copy()) { return Err(usage(s("the history table must be a lowercase unquoted identifier"))) }
     let ordered = match migration.order(ms) {
         Ok(o) => o
@@ -173,14 +173,14 @@ pub fn status(inout c: client.Conn, ms: List[migration.Migration], opts: Options
 }
 
 /// What `up` would do: the same checks, nothing executed (`up` with `dry_run`).
-pub fn plan(inout c: client.Conn, ms: List[migration.Migration], opts: Options, dl: time.Deadline) -> Result[Report, postgres.Error] uses net, io, clock {
+fn plan(inout c: client.Conn, ms: List[migration.Migration], opts: Options, dl: time.Deadline) -> Result[Report, postgres.Error] uses net, io, clock {
     let mut o = opts.copy()
     o.dry_run = true
     up(inout c, ms, o, dl)
 }
 
 /// Applies the pending migrations in version order. See the module comment.
-pub fn up(inout c: client.Conn, ms: List[migration.Migration], opts: Options, dl: time.Deadline) -> Result[Report, postgres.Error] uses net, io, clock {
+fn up(inout c: client.Conn, ms: List[migration.Migration], opts: Options, dl: time.Deadline) -> Result[Report, postgres.Error] uses net, io, clock {
     if !valid_table(opts.table.copy()) { return Err(usage(s("the history table must be a lowercase unquoted identifier"))) }
     let ordered = match migration.order(ms) {
         Ok(o) => o
@@ -206,7 +206,7 @@ pub fn up(inout c: client.Conn, ms: List[migration.Migration], opts: Options, dl
     r
 }
 
-fn report(ordered: List[migration.Migration], items: List[Item], dry: bool) -> Report {
+private fn report(ordered: List[migration.Migration], items: List[Item], dry: bool) -> Report {
     let mut ran: List[migration.Migration] = List.new()
     let mut already: usize = 0
     for it in items {
@@ -219,7 +219,7 @@ fn report(ordered: List[migration.Migration], items: List[Item], dry: bool) -> R
     Report(ran, already, dry)
 }
 
-fn run(inout c: client.Conn, ordered: List[migration.Migration], opts: Options, dl: time.Deadline) -> Result[Report, postgres.Error] uses net, io, clock {
+private fn run(inout c: client.Conn, ordered: List[migration.Migration], opts: Options, dl: time.Deadline) -> Result[Report, postgres.Error] uses net, io, clock {
     let mut ddl = s("CREATE TABLE IF NOT EXISTS ")
     ddl.append(client.quote_ident(opts.table.copy()))
     ddl.push_str(" (version bigint PRIMARY KEY, name text NOT NULL, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())")
@@ -253,7 +253,7 @@ fn run(inout c: client.Conn, ordered: List[migration.Migration], opts: Options, 
     Ok(rep)
 }
 
-fn apply_error[T](m: migration.Migration, r: Result[T, postgres.Error]) -> Result[T, postgres.Error] {
+private fn apply_error[T](m: migration.Migration, r: Result[T, postgres.Error]) -> Result[T, postgres.Error] {
     match r {
         Ok(v) => Ok(v)
         Err(e) => {
